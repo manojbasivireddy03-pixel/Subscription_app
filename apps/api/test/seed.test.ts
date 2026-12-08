@@ -90,6 +90,7 @@ describe('demo data', () => {
       1000015: 'OPEN',
       1000016: 'OPEN',
       1000017: 'OPEN',
+      1000018: 'PENDING_DISPATCH',
     });
     expect((await detail(1_000_008)).devices[0]?.identifier).toBe('359990100001519');
     expect((await detail(1_000_003)).existingDeviceIdentifier).toBe('359990200003506');
@@ -243,11 +244,11 @@ describe('demo data', () => {
     await wipeDatabase(t.ctx.db);
     expect(await isDatabaseEmpty(t.ctx.db)).toBe(true);
     const summary = await seedIfEmpty({ ...t.ctx });
-    expect(summary).toMatchObject({ users: 7, tickets: 17 });
+    expect(summary).toMatchObject({ users: 7, tickets: 18 });
     const again = await t.ok(routes.tickets.list, await staffToken('admin@example.com'), {
       query: { pageSize: 1, sort: 'asc' },
     });
     expect(again.items[0]?.id).toBe(1_000_001);
-    expect(again.total).toBe(17);
+    expect(again.total).toBe(18);
   });
 });

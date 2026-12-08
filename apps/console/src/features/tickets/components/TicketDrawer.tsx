@@ -13,7 +13,7 @@ import { useCan } from '@/lib/permissions';
 import { isCancellable, initialBroadcast, ticketKind } from '../lib/ticketText';
 import { useTicket } from '../queries';
 import { CancelTicketDialog } from './CancelTicketDialog';
-import { DispatchPanel } from './DispatchPanel';
+import { DISPATCHABLE, DispatchPanel } from './DispatchPanel';
 import { PhotoGallery } from './PhotoGallery';
 import { ReviewSummary } from './ReviewSummary';
 import { TicketDeviceHealth } from './TicketDeviceHealth';
@@ -36,6 +36,22 @@ function Panel({ children, testId }: { children: ReactNode; testId?: string }) {
 }
 
 function RaisedBanner({ ticket }: { ticket: TicketDetail }) {
+  if (ticket.status === 'PENDING_DISPATCH') {
+    return (
+      <Notice tone="success" role="status" data-testid="raise-result">
+        Ticket raised. Nobody has been offered it yet: choose a technician below when you are ready.
+      </Notice>
+    );
+  }
+  if (ticket.dispatchMode === 'DIRECT') {
+    const offered = [...ticket.events].reverse().find((event) => event.type === 'OFFERED');
+    return (
+      <Notice tone="success" role="status" data-testid="raise-result">
+        Ticket raised. {offered ? `${offered.message.replace(/ by .*$/, '')}.` : ''} You will be
+        told when they accept or reject it.
+      </Notice>
+    );
+  }
   const broadcast = initialBroadcast(ticket);
   if (broadcast?.count === 0) {
     return (
@@ -57,9 +73,11 @@ function TicketBody({ ticket, justRaised }: { ticket: TicketDetail; justRaised: 
   const workflows = [...ticket.workflows].sort((a, b) => a.position - b.position);
   return (
     <div className="space-y-4">
-      {justRaised && ticket.status === 'OPEN' ? <RaisedBanner ticket={ticket} /> : null}
+      {justRaised && (ticket.status === 'OPEN' || ticket.status === 'PENDING_DISPATCH') ? (
+        <RaisedBanner ticket={ticket} />
+      ) : null}
 
-      {ticket.status === 'OPEN' ? (
+      {DISPATCHABLE.has(ticket.status) ? (
         <Panel>
           <DispatchPanel ticket={ticket} />
         </Panel>
@@ -142,8 +160,13 @@ export function TicketDrawer() {
   const close = () => void navigate({ pathname: '/tickets', search: location.search });
   const data = ticket.data;
 
+  // Tickets nobody has accepted are cancelled from the dispatch panel instead.
   const showCancel =
-    data !== undefined && canCancel && isCancellable(data) && data.status !== 'OPEN';
+    data !== undefined &&
+    canCancel &&
+    isCancellable(data) &&
+    data.status !== 'OPEN' &&
+    data.status !== 'PENDING_DISPATCH';
   const showReview = data?.status === 'IN_REVIEW' && canReview;
 
   return (

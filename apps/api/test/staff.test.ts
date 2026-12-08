@@ -164,19 +164,25 @@ describe('staff accounts', () => {
     });
     const { items } = await t.ok(routes.staff.permissions, w.admin.token);
     const sales = items.find((item) => item.role === 'SALES');
-    expect(sales?.permissions).toContain('tickets.create');
+    // Sales record sales; raising tickets and choosing technicians is not theirs to grant.
+    expect(sales?.permissions).not.toContain('tickets.create');
+    expect(sales?.permissions).not.toContain('tickets.dispatch');
+    expect(sales?.permissions).toContain('sales.manage');
     expect(sales?.permissions).toContain('tickets.view');
 
-    const permissions = (sales?.permissions ?? []).filter((scope) => scope !== 'tickets.create');
+    const permissions = (sales?.permissions ?? []).filter((scope) => scope !== 'sales.manage');
     const saved = await t.ok(routes.staff.updatePermissions, w.admin.token, {
       params: { role: 'SALES' },
       body: { permissions },
     });
-    expect(saved.permissions).not.toContain('tickets.create');
-    expect((await t.ok(routes.auth.me, salesUser.token)).permissions).not.toContain(
-      'tickets.create',
-    );
-    expect((await t.fail(routes.tickets.create, salesUser.token)).code).toBe('FORBIDDEN');
+    expect(saved.permissions).not.toContain('sales.manage');
+    expect((await t.ok(routes.auth.me, salesUser.token)).permissions).not.toContain('sales.manage');
+    expect((await t.fail(routes.sales.create, salesUser.token)).code).toBe('FORBIDDEN');
+    const ceiling = await t.fail(routes.staff.updatePermissions, w.admin.token, {
+      params: { role: 'SALES' },
+      body: { permissions: [...permissions, 'tickets.dispatch'] },
+    });
+    expect(ceiling.details.fieldErrors).toHaveProperty('permissions');
     await t.ok(routes.tickets.list, salesUser.token);
 
     const adminPermissions = items.find((item) => item.role === 'ADMIN')?.permissions ?? [];
@@ -194,7 +200,7 @@ describe('staff accounts', () => {
 
     const missingRead = await t.fail(routes.staff.updatePermissions, w.admin.token, {
       params: { role: 'SALES' },
-      body: { permissions: (sales?.permissions ?? []).filter((scope) => scope !== 'tickets.view') },
+      body: { permissions: (sales?.permissions ?? []).filter((scope) => scope !== 'sales.view') },
     });
     expect(missingRead.details.fieldErrors).toHaveProperty('permissions');
   });

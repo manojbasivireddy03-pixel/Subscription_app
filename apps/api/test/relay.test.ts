@@ -58,7 +58,7 @@ describe('relay', () => {
   /** What the device itself reports, read past any ticket. */
   const deviceRelay = async (imei: string) => (await t.ctx.gateway.getHealth(imei))?.relay;
   const cancel = (id: number) =>
-    t.ok(routes.tickets.cancel, w.sales.token, {
+    t.ok(routes.tickets.cancel, w.admin.token, {
       params: { id },
       body: { reason: 'Customer called it off' },
     });

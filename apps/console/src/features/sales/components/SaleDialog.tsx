@@ -1,4 +1,5 @@
-import { formatDate, PaymentMode, PLAN_LABEL } from '@fsm/contract';
+import { formatDate, PaymentMode, PLAN_LABEL, type TicketStatus, type Tone } from '@fsm/contract';
+import { UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
@@ -7,9 +8,18 @@ import { Dialog } from '@/components/ui/Dialog';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { ErrorState, Notice } from '@/components/ui/States';
 import { toast } from '@/components/ui/Toast';
+import { BulkAssignDialog } from '@/features/tickets/components/BulkAssignDialog';
+import { useTicket } from '@/features/tickets/queries';
+import { routes } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { formatDateTime, formatInr, formatPhone } from '@/lib/format';
-import { PAYMENT_MODE_LABEL, PAYMENT_STATUS_LABEL, SUBSCRIPTION_STATUS_LABEL } from '@/lib/labels';
+import {
+  PAYMENT_MODE_LABEL,
+  PAYMENT_STATUS_LABEL,
+  SUBSCRIPTION_STATUS_LABEL,
+  TICKET_STATUS_NAME,
+} from '@/lib/labels';
+import { useCan } from '@/lib/permissions';
 import { useSale, useUpdatePayment } from '../queries';
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -21,12 +31,28 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+const TICKET_TONE: Record<TicketStatus, Tone> = {
+  PENDING_DISPATCH: 'danger',
+  OPEN: 'warning',
+  ASSIGNED: 'progress',
+  IN_PROGRESS: 'progress',
+  IN_REVIEW: 'info',
+  REWORK: 'danger',
+  CLOSED: 'success',
+  CANCELLED: 'neutral',
+};
+
+/** Tickets an admin can still (re)assign from the sale: nobody has accepted them. */
+const NEEDS_TECHNICIAN = new Set<TicketStatus>(['PENDING_DISPATCH', 'OPEN']);
+
 /** One sale: who bought, what, how it was paid, and each vehicle's subscription. */
 export function SaleDialog({ saleId, onClose }: { saleId: number; onClose: () => void }) {
   const sale = useSale(saleId);
   const update = useUpdatePayment();
   const [mode, setMode] = useState<PaymentMode | ''>('');
   const [reference, setReference] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const canAssign = useCan(routes.tickets.bulkAssign);
 
   const markPaid = () => {
     if (!sale.data) return;
@@ -45,6 +71,13 @@ export function SaleDialog({ saleId, onClose }: { saleId: number; onClose: () =>
 
   const data = sale.data;
   const payment = data ? PAYMENT_STATUS_LABEL[data.paymentStatus] : null;
+  const waiting = (data?.subscriptions ?? []).filter(
+    (s) => s.ticketId !== null && s.ticketStatus !== null && NEEDS_TECHNICIAN.has(s.ticketStatus),
+  );
+  const unassigned = waiting.filter((s) => s.ticketStatus === 'PENDING_DISPATCH').length;
+  // The site city lives on the tickets; one of them is enough to rank technicians.
+  const siteTicket = useTicket(waiting[0]?.ticketId ?? null);
+  const siteCity = siteTicket.data?.city ?? data?.customer.city ?? '';
 
   return (
     <Dialog
@@ -164,6 +197,29 @@ export function SaleDialog({ saleId, onClose }: { saleId: number; onClose: () =>
             ) : null}
           </section>
 
+          {canAssign && waiting.length > 0 ? (
+            <section
+              className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/30 bg-danger-soft px-4 py-3"
+              data-testid="sale-dispatch"
+            >
+              <p className="text-sm font-semibold text-danger">
+                {unassigned > 0
+                  ? `${unassigned} of ${data.subscriptions.length} vehicles need a technician.`
+                  : `${waiting.length} vehicles are waiting for a technician to accept.`}
+              </p>
+              <Button
+                variant="primary"
+                onClick={() => setAssigning(true)}
+                icon={<UserPlus size={16} strokeWidth={2} aria-hidden="true" />}
+                data-testid="sale-assign-all"
+              >
+                {waiting.length === 1
+                  ? 'Assign technician'
+                  : `Assign technician to ${waiting.length} vehicles`}
+              </Button>
+            </section>
+          ) : null}
+
           <section>
             <h3 className="text-sm font-bold text-ink">
               {data.planKind === 'DEVICE'
@@ -192,6 +248,11 @@ export function SaleDialog({ saleId, onClose }: { saleId: number; onClose: () =>
                     {s.hardware ? (
                       <span className="text-[13px] text-muted">{PLAN_LABEL[s.hardware]}</span>
                     ) : null}
+                    {s.ticketStatus ? (
+                      <Badge tone={TICKET_TONE[s.ticketStatus]}>
+                        {TICKET_STATUS_NAME[s.ticketStatus]}
+                      </Badge>
+                    ) : null}
                     {s.ticketId ? (
                       <Link
                         to={`/tickets/${s.ticketId}`}
@@ -213,6 +274,14 @@ export function SaleDialog({ saleId, onClose }: { saleId: number; onClose: () =>
             </section>
           ) : null}
         </div>
+      ) : null}
+      {assigning && data ? (
+        <BulkAssignDialog
+          ticketIds={waiting.map((s) => s.ticketId!)}
+          city={siteCity}
+          title={`Assign a technician to sale ${data.id}`}
+          onClose={() => setAssigning(false)}
+        />
       ) : null}
     </Dialog>
   );

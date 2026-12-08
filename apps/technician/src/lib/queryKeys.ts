@@ -12,6 +12,8 @@ export const qk = {
 
   offers: ['offers'] as const,
 
+  notifications: ['notifications'] as const,
+
   tickets: {
     all: ['tickets'] as const,
     lists: ['tickets', 'list'] as const,

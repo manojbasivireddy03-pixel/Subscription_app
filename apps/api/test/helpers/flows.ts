@@ -33,7 +33,7 @@ export function raise(
   w: World,
   overrides: Partial<CreateTicketBody> = {},
 ): Promise<TicketDetail> {
-  return t.ok(routes.tickets.create, w.sales.token, { body: ticketBody(overrides) });
+  return t.ok(routes.tickets.create, w.admin.token, { body: ticketBody(overrides) });
 }
 
 /** Accept the technician's pending offer for a ticket, found the way the app finds it. */

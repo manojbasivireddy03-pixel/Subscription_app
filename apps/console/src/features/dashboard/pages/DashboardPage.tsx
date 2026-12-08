@@ -3,13 +3,12 @@ import {
   ClipboardCheck,
   type LucideIcon,
   PartyPopper,
-  Plus,
   Radio,
   ChevronRight,
+  UserPlus,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ButtonLink } from '@/components/ui/Button';
 import { Card, SectionHeading } from '@/components/ui/Card';
 import { Page } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -21,7 +20,6 @@ import { useTicketList } from '@/features/tickets/queries';
 import { routes } from '@/lib/api';
 import { plural } from '@/lib/format';
 import { useCan } from '@/lib/permissions';
-import { useCurrentUser } from '@/lib/session';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { StatTile } from '../components/StatTile';
 import { useDashboardSummary } from '../queries';
@@ -41,11 +39,19 @@ interface Tile {
 
 const TILES: Tile[] = [
   {
+    key: 'awaitingDispatch',
+    testId: 'stat-awaiting-dispatch',
+    label: 'Needs a technician',
+    to: '/tickets?status=PENDING_DISPATCH&sort=asc',
+    hint: () => 'New from sales, or rejected: choose who goes',
+    emphasis: 'danger',
+  },
+  {
     key: 'unclaimed',
     testId: 'stat-unclaimed',
-    label: 'Unclaimed',
+    label: 'Waiting for acceptance',
     to: '/tickets?status=OPEN',
-    hint: () => 'Offered, nobody has accepted',
+    hint: () => 'Offered, no technician has accepted yet',
     emphasis: 'warning',
   },
   {
@@ -221,13 +227,18 @@ function byCreatedAsc(a: TicketSummary, b: TicketSummary): number {
 
 export function DashboardPage() {
   useDocumentTitle('Dashboard');
-  const user = useCurrentUser();
   const summary = useDashboardSummary();
-  const canRaise = useCan(routes.tickets.create);
   const canReview = useCan(routes.tickets.review);
+  const canDispatch = useCan(routes.tickets.assign);
   const canManageTeam = useCan(routes.technicians.create);
 
   const unclaimed = useTicketList({ status: 'OPEN', sort: 'asc', page: 1, pageSize: 25 });
+  const toDispatch = useTicketList({
+    status: 'PENDING_DISPATCH',
+    sort: 'asc',
+    page: 1,
+    pageSize: ATTENTION_LIMIT,
+  });
   const reviewQueue = useReviewQueue();
 
   const unclaimedSorted = unclaimed.data
@@ -235,23 +246,7 @@ export function DashboardPage() {
     : undefined;
 
   return (
-    <Page
-      testId="dashboard-page"
-      title={user ? `Hello, ${user.name.split(' ')[0]}` : 'Dashboard'}
-      description="Where every job stands right now."
-      actions={
-        canRaise ? (
-          <ButtonLink
-            to="/tickets/new"
-            variant="primary"
-            icon={<Plus size={16} strokeWidth={2} aria-hidden="true" />}
-            data-testid="dashboard-raise-ticket"
-          >
-            Raise ticket
-          </ButtonLink>
-        ) : null
-      }
-    >
+    <Page testId="dashboard-page" title="Dashboard" description="Where every job stands right now.">
       {summary.isError ? (
         <Card>
           <ErrorState
@@ -263,7 +258,7 @@ export function DashboardPage() {
         </Card>
       ) : (
         <div
-          className={`grid grid-cols-2 gap-3 ${canManageTeam ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}
+          className={`grid grid-cols-2 gap-3 ${canManageTeam ? 'lg:grid-cols-3 2xl:grid-cols-5' : 'lg:grid-cols-4'}`}
           data-testid="stat-tiles"
         >
           {TILES.filter((tile) => canManageTeam || !tile.adminOnly).map((tile) => (
@@ -283,15 +278,43 @@ export function DashboardPage() {
       <h2 className="mt-9 mb-3 text-lg font-bold text-ink">Needs attention</h2>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <AttentionList
+          testId="attention-dispatch"
+          title="Needs a technician, oldest first"
+          icon={PartyPopper}
+          query={{ ...toDispatch, refetch: () => void toDispatch.refetch() }}
+          total={summary.data?.awaitingDispatch}
+          emptyTitle="Nothing is waiting for you"
+          emptyDescription="Tickets from new sales, and jobs a technician rejected, appear here."
+          viewAllTo="/tickets?status=PENDING_DISPATCH&sort=asc"
+          viewAllLabel="See all to assign"
+          renderRow={(ticket) => (
+            <AttentionRow
+              key={ticket.id}
+              ticket={ticket}
+              to={`/tickets/${ticket.id}?status=PENDING_DISPATCH&sort=asc`}
+              testId={`attention-dispatch-${ticket.id}`}
+              meta={
+                <>
+                  <span className="flex items-center justify-end gap-1.5 font-semibold text-danger">
+                    <UserPlus size={14} strokeWidth={2} aria-hidden="true" />
+                    {canDispatch ? 'Choose a technician' : 'Waiting for admin'}
+                  </span>
+                  <span className="text-muted">raised {formatAgo(ticket.createdAt)}</span>
+                </>
+              }
+            />
+          )}
+        />
+        <AttentionList
           testId="attention-unclaimed"
-          title="Unclaimed, oldest first"
+          title="Waiting for acceptance, oldest first"
           icon={PartyPopper}
           query={{ ...unclaimed, data: unclaimedSorted, refetch: () => void unclaimed.refetch() }}
           total={summary.data?.unclaimed}
-          emptyTitle="Every job has a technician"
-          emptyDescription="New tickets appear here until someone accepts them."
+          emptyTitle="No offer is waiting for an answer"
+          emptyDescription="Jobs offered to technicians appear here until someone accepts."
           viewAllTo="/tickets?status=OPEN&sort=asc"
-          viewAllLabel="See all unclaimed"
+          viewAllLabel="See all waiting"
           renderRow={(ticket) => (
             <AttentionRow
               key={ticket.id}
@@ -302,7 +325,7 @@ export function DashboardPage() {
                 <>
                   <span className="flex items-center justify-end gap-1.5 font-semibold text-warning">
                     <Radio size={14} strokeWidth={2} aria-hidden="true" />
-                    Unclaimed
+                    Offered
                   </span>
                   <span className="text-muted">raised {formatAgo(ticket.createdAt)}</span>
                 </>

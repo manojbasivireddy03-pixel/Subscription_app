@@ -17,7 +17,8 @@ import type { Tone } from '@fsm/contract';
  */
 
 export const TICKET_STATUS_NAME: Record<TicketStatus, string> = {
-  OPEN: 'Unclaimed',
+  PENDING_DISPATCH: 'Needs a technician',
+  OPEN: 'Waiting for acceptance',
   ASSIGNED: 'Assigned',
   IN_PROGRESS: 'In progress',
   IN_REVIEW: 'In review',
@@ -43,8 +44,8 @@ export const DEVICE_STATUS_LABEL: Record<DeviceStatus, { label: string; tone: To
 export const OFFER_STATUS_LABEL: Record<OfferStatus, { label: string; tone: Tone }> = {
   PENDING: { label: 'Waiting for reply', tone: 'warning' },
   ACCEPTED: { label: 'Accepted', tone: 'success' },
-  DECLINED: { label: 'Declined', tone: 'danger' },
-  EXPIRED: { label: 'Expired', tone: 'neutral' },
+  DECLINED: { label: 'Rejected', tone: 'danger' },
+  EXPIRED: { label: 'No reply / closed', tone: 'neutral' },
 };
 
 export const STEP_STATUS_LABEL: Record<StepStatus, string> = {

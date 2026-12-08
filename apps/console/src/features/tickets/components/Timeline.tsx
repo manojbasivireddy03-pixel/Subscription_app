@@ -8,8 +8,12 @@ import {
   type LucideIcon,
   Megaphone,
   Send,
+  TimerOff,
   Undo2,
   UserCheck,
+  UserMinus,
+  UserPlus,
+  UserX,
 } from 'lucide-react';
 import { formatDateTime } from '@/lib/format';
 
@@ -18,6 +22,10 @@ const ICON: Record<TicketEventType, LucideIcon> = {
   BROADCAST: Megaphone,
   ACCEPTED: Hand,
   ASSIGNED_MANUALLY: UserCheck,
+  OFFERED: UserPlus,
+  DECLINED: UserX,
+  OFFER_EXPIRED: TimerOff,
+  WITHDRAWN: UserMinus,
   STEP_COMPLETED: CircleCheck,
   SUBMITTED: Send,
   APPROVED: ClipboardCheck,

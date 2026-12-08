@@ -52,6 +52,9 @@ export default defineConfig({
     env: {
       PORT: String(PORT),
       PGLITE_DIR: 'memory://',
+      // Blank, so a DATABASE_URL in apps/api/.env (dotenv never overrides a set variable)
+      // cannot point the suite at a developer's real database.
+      DATABASE_URL: '',
       SERVE_STATIC: 'true',
       AUTH_RATE_LIMIT_MAX: '0',
       LOG_LEVEL: 'warn',

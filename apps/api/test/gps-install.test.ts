@@ -323,7 +323,7 @@ describe('GPS installation', () => {
       expect(failure.message).toContain(String(first.id));
 
       // Cancelling the first ticket frees the device again.
-      await t.ok(routes.tickets.cancel, w.sales.token, {
+      await t.ok(routes.tickets.cancel, w.admin.token, {
         params: { id: first.id },
         body: { reason: 'Duplicate ticket' },
       });
@@ -702,7 +702,7 @@ describe('GPS installation', () => {
       await step(slow, world.techA, ticket.id, 'GPS', 'IMEI', { imei: tracker.identifier });
 
       gateway!.whileReading = () =>
-        slow.ok(routes.tickets.cancel, world.sales.token, {
+        slow.ok(routes.tickets.cancel, world.admin.token, {
           params: { id: ticket.id },
           body: { reason: 'Customer called it off' },
         });

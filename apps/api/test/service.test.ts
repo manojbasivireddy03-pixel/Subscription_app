@@ -344,7 +344,7 @@ describe('the device a service ticket names', () => {
     const vehicleNumber = nextVehicleNumber();
     const onVehicle = await addDevice(t, { type: 'NON_AIS', status: 'INSTALLED', vehicleNumber });
     const raise = (existing?: string) =>
-      t.send(routes.tickets.create, w.sales.token, { body: serviceBody(vehicleNumber, existing) });
+      t.send(routes.tickets.create, w.admin.token, { body: serviceBody(vehicleNumber, existing) });
     const fieldErrors = (body: unknown) =>
       (body as { error: { code: string; details: { fieldErrors: Record<string, string[]> } } })
         .error;
@@ -381,7 +381,7 @@ describe('the device a service ticket names', () => {
     expect((await raise(spaced)).status).toBe(200);
     expect((await raise()).status).toBe(200);
     // An installation has no device on the vehicle yet: the field is dropped, not checked.
-    const install = await t.ok(routes.tickets.create, w.sales.token, {
+    const install = await t.ok(routes.tickets.create, w.admin.token, {
       body: ticketBody({ existingDeviceIdentifier: nextIdentifier('AIS') }),
     });
     expect(install.existingDeviceIdentifier).toBeNull();

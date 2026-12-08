@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sweepExpiredOffers } from '../src/modules/dispatch/service';
 import { createTestApp, type TestApp } from './helpers/app';
 import { accept, raise } from './helpers/flows';
-import { addTechnician, createWorld, type Person, type World } from './helpers/world';
+import { addTechnician, createWorld, type Person, ticketBody, type World } from './helpers/world';
 
 describe('dispatch', () => {
   let t: TestApp;
@@ -62,7 +62,7 @@ describe('dispatch', () => {
       const ticket = await raise(t, w);
       expect(ticket.events.map((e) => e.type)).toEqual(['CREATED', 'BROADCAST']);
       expect(ticket.events[1]?.message).toBe('Offered to 2 technicians');
-      expect(ticket.events[0]?.actorName).toBe('Sales Person');
+      expect(ticket.events[0]?.actorName).toBe('Admin Person');
     });
 
     it('withholds the fleet owner from an offer and expires it after the configured TTL', async () => {
@@ -203,8 +203,14 @@ describe('dispatch', () => {
       const ticket = await raise(t, w);
       const [offerA] = await offersOf(w.techA);
 
-      await t.ok(routes.offers.decline, w.techA.token, { params: { id: offerA!.id } });
-      await t.ok(routes.offers.decline, w.techA.token, { params: { id: offerA!.id } });
+      await t.ok(routes.offers.decline, w.techA.token, {
+        params: { id: offerA!.id },
+        body: { reason: 'Busy elsewhere' },
+      });
+      await t.ok(routes.offers.decline, w.techA.token, {
+        params: { id: offerA!.id },
+        body: { reason: 'Busy elsewhere' },
+      });
 
       expect(await offersOf(w.techA)).toEqual([]);
       expect(await offersOf(w.techB)).toHaveLength(1);
@@ -223,7 +229,10 @@ describe('dispatch', () => {
       const ticket = await raise(t, w);
       const [offerA] = await offersOf(w.techA);
       const decline = () =>
-        t.ok(routes.offers.decline, w.techA.token, { params: { id: offerA!.id } });
+        t.ok(routes.offers.decline, w.techA.token, {
+          params: { id: offerA!.id },
+          body: { reason: 'Busy elsewhere' },
+        });
 
       expect(await eventsFor(w.sales, decline)).toEqual([
         { type: 'ticket.updated', ticketId: ticket.id, status: 'OPEN' },
@@ -313,7 +322,10 @@ describe('dispatch', () => {
     it('reopens declined and expired offers and reaches newly eligible technicians', async () => {
       const ticket = await raise(t, w);
       const [offerA] = await offersOf(w.techA);
-      await t.ok(routes.offers.decline, w.techA.token, { params: { id: offerA!.id } });
+      await t.ok(routes.offers.decline, w.techA.token, {
+        params: { id: offerA!.id },
+        body: { reason: 'Busy elsewhere' },
+      });
       t.clock.advanceMinutes(45);
       await sweepExpiredOffers(t.ctx);
       const newcomer = await addTechnician(t, { name: 'Newcomer' });
@@ -321,7 +333,7 @@ describe('dispatch', () => {
       await t.ok(routes.me.setAvailability, w.techB.token, { body: { isOnline: false } });
 
       const events = await eventsFor(w.techA, async () => {
-        const result = await t.ok(routes.tickets.rebroadcast, w.sales.token, {
+        const result = await t.ok(routes.tickets.rebroadcast, w.admin.token, {
           params: { id: ticket.id },
         });
         expect(result).toEqual({ offersCreated: 3 });
@@ -341,11 +353,11 @@ describe('dispatch', () => {
       });
     });
 
-    it('is only for unclaimed tickets, and only for sales and admin', async () => {
+    it('is only for unclaimed tickets, and only for admins', async () => {
       const ticket = await raise(t, w);
       await accept(t, w.techA, ticket.id);
       const params = { id: ticket.id };
-      expect(await t.fail(routes.tickets.rebroadcast, w.sales.token, { params })).toMatchObject({
+      expect(await t.fail(routes.tickets.rebroadcast, w.admin.token, { params })).toMatchObject({
         status: 409,
         code: 'INVALID_STATE',
       });
@@ -358,53 +370,153 @@ describe('dispatch', () => {
     });
   });
 
-  describe('manual assignment', () => {
-    it('assigns an unclaimed ticket and closes its pending offers', async () => {
-      const ticket = await raise(t, w);
+  describe('admin dispatch', () => {
+    const offerTo = (ticketId: number, tech: Person) =>
+      t.ok(routes.tickets.assign, w.admin.token, {
+        params: { id: ticketId },
+        body: { technicianId: tech.id },
+      });
+    const raiseLater = () => raise(t, w, { dispatch: { mode: 'LATER' } });
+    const alertsOf = async (person: Person) =>
+      (await t.ok(routes.notifications.list, person.token)).items;
+    const reject = async (tech: Person, ticketId: number, reason = 'On leave this week') => {
+      const offer = (await offersOf(tech)).find((o) => o.ticketId === ticketId);
+      expect(offer, `no offer of ${ticketId} for ${tech.name}`).toBeDefined();
+      return t.ok(routes.offers.decline, tech.token, {
+        params: { id: offer!.id },
+        body: { reason },
+      });
+    };
 
-      const events = await eventsFor(w.techA, async () => {
-        const assigned = await t.ok(routes.tickets.assign, w.admin.token, {
-          params: { id: ticket.id },
-          body: { technicianId: w.techOffline.id },
+    it('keeps a ticket raised for later with nobody, not even technicians coming online', async () => {
+      const ticket = await raiseLater();
+      expect(ticket).toMatchObject({ status: 'PENDING_DISPATCH', dispatchMode: null });
+      expect(ticket.events.map((e) => e.type)).toEqual(['CREATED']);
+      expect(await offersOf(w.techA)).toEqual([]);
+
+      await t.ok(routes.me.setAvailability, w.techOffline.token, { body: { isOnline: true } });
+      expect(await offersOf(w.techOffline)).toEqual([]);
+    });
+
+    it('offers the job to the chosen technician only, who must accept it', async () => {
+      const ticket = await raise(t, w);
+      const heard = await eventsFor(w.techOffline, async () => {
+        const offered = await offerTo(ticket.id, w.techOffline);
+        expect(offered).toMatchObject({
+          status: 'OPEN',
+          dispatchMode: 'DIRECT',
+          assigneeId: null,
         });
-        expect(assigned).toMatchObject({ status: 'ASSIGNED', assigneeId: w.techOffline.id });
-        expect(assigned.events.at(-1)).toMatchObject({
-          type: 'ASSIGNED_MANUALLY',
-          message: 'Assigned to Tech Offline by Admin Person',
+        expect(offered.events.at(-1)).toMatchObject({
+          type: 'OFFERED',
+          message: 'Offered to Tech Offline by Admin Person',
         });
       });
+      // Not yet theirs, so no ticket.updated: just the offer and its alert.
+      expect(heard.map((e) => e.type)).toEqual(['offer.created', 'notification.created']);
 
-      expect(events).toEqual([
-        {
-          type: 'offer.closed',
-          offerId: expect.any(String),
-          ticketId: ticket.id,
-          reason: 'ASSIGNED_MANUALLY',
-        },
-      ]);
+      // Everyone else's city-wide offer is withdrawn.
       expect(await offersOf(w.techA)).toEqual([]);
-      const mine = await t.ok(routes.me.tickets, w.techOffline.token);
-      expect(mine.items.map((item) => item.id)).toEqual([ticket.id]);
+      const [offer] = await offersOf(w.techOffline);
+      expect(offer).toMatchObject({ direct: true, offeredByName: 'Admin Person' });
+      const [alert] = await alertsOf(w.techOffline);
+      expect(alert).toMatchObject({ kind: 'JOB_OFFERED', ticketId: ticket.id, readAt: null });
+      expect(alert?.title).toBe(`New job: ${ticket.vehicleNumber}`);
+
+      // A direct offer is not shared with technicians who come online.
+      await t.ok(routes.me.setAvailability, w.techB.token, { body: { isOnline: false } });
+      await t.ok(routes.me.setAvailability, w.techB.token, { body: { isOnline: true } });
+      expect(await offersOf(w.techB)).toEqual([]);
+
+      const accepted = await accept(t, w.techOffline, ticket.id);
+      expect(accepted).toMatchObject({ status: 'ASSIGNED', assigneeId: w.techOffline.id });
+      expect(accepted.dispatchMode).toBeNull();
+      const [toAdmin] = await alertsOf(w.admin);
+      expect(toAdmin).toMatchObject({ kind: 'OFFER_ACCEPTED', ticketId: ticket.id });
+      expect(toAdmin?.title).toBe(`Tech Offline accepted ${ticket.vehicleNumber}`);
     });
 
-    it('does not tell the technician who got the job that it went to someone else', async () => {
+    it('sends a rejected job back to the admins with the reason', async () => {
+      const ticket = await raiseLater();
+      await offerTo(ticket.id, w.techA);
+
+      const missing = await t.fail(routes.offers.decline, w.techA.token, {
+        params: { id: (await offersOf(w.techA))[0]!.id },
+        body: { reason: '' },
+      });
+      expect(missing.code).toBe('VALIDATION_ERROR');
+
+      await reject(w.techA, ticket.id, 'Van is in the workshop');
+      const after = await t.ok(routes.tickets.get, w.admin.token, { params: { id: ticket.id } });
+      expect(after).toMatchObject({ status: 'PENDING_DISPATCH', dispatchMode: null });
+      expect(after.events.at(-1)).toMatchObject({
+        type: 'DECLINED',
+        message: 'Rejected by Tech A: Van is in the workshop',
+      });
+      const [recipient] = await recipientsOf(ticket.id);
+      expect(recipient).toMatchObject({
+        technicianName: 'Tech A',
+        status: 'DECLINED',
+        direct: true,
+        declineReason: 'Van is in the workshop',
+      });
+      const [alert] = await alertsOf(w.admin);
+      expect(alert).toMatchObject({ kind: 'OFFER_DECLINED', ticketId: ticket.id });
+      expect(alert?.body).toContain('Van is in the workshop');
+
+      // The admin chooses again, even the same technician.
+      await offerTo(ticket.id, w.techA);
+      expect((await offersOf(w.techA)).map((o) => o.ticketId)).toEqual([ticket.id]);
+    });
+
+    it('leaves a city-wide job on offer to the others when one technician rejects it', async () => {
       const ticket = await raise(t, w);
-      const assignToA = () =>
-        t.ok(routes.tickets.assign, w.admin.token, {
-          params: { id: ticket.id },
-          body: { technicianId: w.techA.id },
-        });
-
-      // Tech A held a pending offer: it closes, but the only thing they hear is that the
-      // ticket is now theirs.
-      expect(await eventsFor(w.techA, assignToA)).toEqual([
-        { type: 'ticket.updated', ticketId: ticket.id, status: 'ASSIGNED' },
-      ]);
-      expect(await offersOf(w.techA)).toEqual([]);
-      expect((await recipientsOf(ticket.id)).every((r) => r.status === 'EXPIRED')).toBe(true);
+      await reject(w.techA, ticket.id);
+      const after = await t.ok(routes.tickets.get, w.admin.token, { params: { id: ticket.id } });
+      expect(after).toMatchObject({ status: 'OPEN', dispatchMode: 'BROADCAST' });
+      expect(await alertsOf(w.admin)).toEqual([]);
     });
 
-    it('refuses a ticket that is already claimed and an unknown technician', async () => {
+    it('gives an unanswered direct offer back to the admins when it expires', async () => {
+      const ticket = await raiseLater();
+      await offerTo(ticket.id, w.techA);
+      t.clock.advanceMinutes(31);
+      expect(await sweepExpiredOffers(t.ctx)).toBe(1);
+
+      const after = await t.ok(routes.tickets.get, w.admin.token, { params: { id: ticket.id } });
+      expect(after.status).toBe('PENDING_DISPATCH');
+      expect(after.events.at(-1)).toMatchObject({
+        type: 'OFFER_EXPIRED',
+        message: 'Tech A did not answer within 30 minutes',
+      });
+      expect((await alertsOf(w.admin))[0]).toMatchObject({ kind: 'OFFER_EXPIRED' });
+    });
+
+    it('takes an accepted job back from a technician who has not started', async () => {
+      const ticket = await raise(t, w, {
+        dispatch: { mode: 'TECHNICIAN', technicianId: w.techA.id },
+      });
+      expect(ticket).toMatchObject({ status: 'OPEN', dispatchMode: 'DIRECT' });
+      await accept(t, w.techA, ticket.id);
+
+      const heardByA = await eventsFor(w.techA, () => offerTo(ticket.id, w.techB));
+      expect(heardByA.map((e) => e.type)).toEqual(['notification.created', 'ticket.updated']);
+      expect((await alertsOf(w.techA))[0]).toMatchObject({
+        kind: 'JOB_WITHDRAWN',
+        ticketId: ticket.id,
+      });
+      const mine = await t.ok(routes.me.tickets, w.techA.token);
+      expect(mine.items).toEqual([]);
+      expect(
+        (await t.fail(routes.tickets.get, w.techA.token, { params: { id: ticket.id } })).code,
+      ).toBe('FORBIDDEN');
+
+      const taken = await t.ok(routes.tickets.get, w.admin.token, { params: { id: ticket.id } });
+      expect(taken.events.slice(-2).map((e) => e.type)).toEqual(['WITHDRAWN', 'OFFERED']);
+      await accept(t, w.techB, ticket.id);
+    });
+
+    it('refuses a started ticket, the current holder again, and an unknown technician', async () => {
       const ticket = await raise(t, w);
       const params = { id: ticket.id };
       const unknown = await t.fail(routes.tickets.assign, w.admin.token, {
@@ -415,11 +527,119 @@ describe('dispatch', () => {
       expect(unknown.details.fieldErrors).toHaveProperty('technicianId');
 
       await accept(t, w.techA, ticket.id);
-      const claimed = await t.fail(routes.tickets.assign, w.admin.token, {
+      const same = await t.fail(routes.tickets.assign, w.admin.token, {
+        params,
+        body: { technicianId: w.techA.id },
+      });
+      expect(same).toMatchObject({ status: 409, code: 'INVALID_STATE' });
+
+      await t.ok(routes.tickets.completeStep, w.techA.token, {
+        params: { id: ticket.id, workflow: 'GPS', step: 'VEHICLE_TYPE' },
+        body: { vehicleType: 'TRUCK', batteryVoltage: '24V' },
+      });
+      const started = await t.fail(routes.tickets.assign, w.admin.token, {
         params,
         body: { technicianId: w.techB.id },
       });
-      expect(claimed).toMatchObject({ status: 409, code: 'INVALID_STATE' });
+      expect(started).toMatchObject({ status: 409, code: 'INVALID_STATE' });
+    });
+
+    it('offers every vehicle of a sale to one technician and reports what it skipped', async () => {
+      const first = await raiseLater();
+      const second = await raiseLater();
+      const taken = await raise(t, w);
+      await accept(t, w.techA, taken.id);
+      await t.ok(routes.tickets.completeStep, w.techA.token, {
+        params: { id: taken.id, workflow: 'GPS', step: 'VEHICLE_TYPE' },
+        body: { vehicleType: 'TRUCK', batteryVoltage: '24V' },
+      });
+
+      const result = await t.ok(routes.tickets.bulkAssign, w.admin.token, {
+        body: { ticketIds: [first.id, second.id, taken.id], technicianId: w.techB.id },
+      });
+      expect(result.offered).toEqual([first.id, second.id]);
+      expect(result.skipped).toEqual([{ ticketId: taken.id, reason: expect.any(String) }]);
+      expect((await offersOf(w.techB)).map((o) => o.ticketId).sort()).toEqual(
+        [first.id, second.id].sort(),
+      );
+    });
+
+    it('leaves raising and dispatching to admins', async () => {
+      const ticket = await raiseLater();
+      const params = { id: ticket.id };
+      const refused = [
+        await t.fail(routes.tickets.create, w.sales.token, { body: ticketBody() }),
+        await t.fail(routes.tickets.assign, w.sales.token, {
+          params,
+          body: { technicianId: w.techA.id },
+        }),
+        await t.fail(routes.tickets.bulkAssign, w.sales.token, {
+          body: { ticketIds: [ticket.id], technicianId: w.techA.id },
+        }),
+        await t.fail(routes.tickets.rebroadcast, w.sales.token, { params }),
+        await t.fail(routes.tickets.cancel, w.sales.token, {
+          params,
+          body: { reason: 'Not needed' },
+        }),
+      ];
+      expect(refused.map((failure) => failure.code)).toEqual(Array(5).fill('FORBIDDEN'));
+      // Sales still see the tickets their sales raised.
+      expect((await t.ok(routes.tickets.get, w.sales.token, { params })).id).toBe(ticket.id);
+    });
+
+    it('lets the admin offer a waiting ticket to the whole city instead', async () => {
+      const ticket = await raiseLater();
+      const { offersCreated } = await t.ok(routes.tickets.rebroadcast, w.admin.token, {
+        params: { id: ticket.id },
+      });
+      expect(offersCreated).toBe(2);
+      const after = await t.ok(routes.tickets.get, w.admin.token, { params: { id: ticket.id } });
+      expect(after).toMatchObject({ status: 'OPEN', dispatchMode: 'BROADCAST' });
+    });
+
+    it('withdraws a direct offer when the admin offers the job to the city', async () => {
+      const ticket = await raiseLater();
+      await offerTo(ticket.id, w.techOffline);
+      const heard = await eventsFor(w.techOffline, () =>
+        t.ok(routes.tickets.rebroadcast, w.admin.token, { params: { id: ticket.id } }),
+      );
+      expect(heard).toContainEqual(
+        expect.objectContaining({ type: 'offer.closed', reason: 'WITHDRAWN' }),
+      );
+    });
+  });
+
+  describe('notifications', () => {
+    it('counts unread alerts, marks one or all read, and keeps them private', async () => {
+      const ticket = await raise(t, w, { dispatch: { mode: 'LATER' } });
+      for (const tech of [w.techA, w.techB]) {
+        await t.ok(routes.tickets.assign, w.admin.token, {
+          params: { id: ticket.id },
+          body: { technicianId: tech.id },
+        });
+      }
+      let mine = await t.ok(routes.notifications.list, w.techA.token);
+      expect(mine.unread).toBe(1);
+      const first = mine.items[0]!;
+      expect(
+        (await t.fail(routes.notifications.markRead, w.techB.token, { params: { id: first.id } }))
+          .code,
+      ).toBe('NOT_FOUND');
+
+      const read = await t.ok(routes.notifications.markRead, w.techA.token, {
+        params: { id: first.id },
+      });
+      expect(read.readAt).not.toBeNull();
+      mine = await t.ok(routes.notifications.list, w.techA.token, {
+        query: { unreadOnly: 'true' },
+      });
+      // Losing an offer they never accepted closes it on the phone; it is not an alert.
+      expect(mine.items).toEqual([]);
+      expect(mine.unread).toBe(0);
+
+      expect((await t.ok(routes.notifications.list, w.techB.token)).unread).toBe(1);
+      await t.ok(routes.notifications.markAllRead, w.techB.token);
+      expect((await t.ok(routes.notifications.list, w.techB.token)).unread).toBe(0);
     });
   });
 
@@ -428,7 +648,7 @@ describe('dispatch', () => {
       const ticket = await raise(t, w);
 
       const events = await eventsFor(w.techA, async () => {
-        const cancelled = await t.ok(routes.tickets.cancel, w.sales.token, {
+        const cancelled = await t.ok(routes.tickets.cancel, w.admin.token, {
           params: { id: ticket.id },
           body: { reason: 'Raised twice by mistake' },
         });
@@ -448,7 +668,7 @@ describe('dispatch', () => {
         },
       ]);
       expect(await offersOf(w.techA)).toEqual([]);
-      const again = await t.fail(routes.tickets.cancel, w.sales.token, {
+      const again = await t.fail(routes.tickets.cancel, w.admin.token, {
         params: { id: ticket.id },
         body: { reason: 'Again' },
       });

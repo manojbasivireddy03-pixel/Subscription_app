@@ -20,7 +20,7 @@ test('service ticket: repair check with live device data, through to submit', as
       /^Service pending since \d+ days$/,
     );
     await arun.openTicket(id);
-    await expect(page.getByTestId('ticket-summary')).toContainText('Device on vehicle');
+    await expect(page.getByTestId('ticket-summary')).toContainText('Device already on the vehicle');
     await expect(page.getByTestId('ticket-summary')).toContainText(grouped);
     await expect(page.getByTestId('ticket-continue')).toHaveText('Start service');
   });

@@ -5,7 +5,7 @@ import { ButtonLink } from './Button';
 
 interface CallLinkProps {
   phone: string;
-  /** Visible text, e.g. "Call FO". */
+  /** Visible text, e.g. "Call fleet owner". */
   children: string;
   /** Who is being called, for screen readers: "Call fleet owner". */
   ariaLabel?: string;

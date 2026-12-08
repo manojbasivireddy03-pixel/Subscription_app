@@ -17,6 +17,7 @@ import { ticketKind } from '@/features/tickets/lib/ticketText';
 import { useTicket } from '@/features/tickets/queries';
 import { isNotFound } from '@/lib/errors';
 import { TICKET_STATUS_NAME } from '@/lib/labels';
+import { usePageHeading } from '@/lib/pageHeading';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { DecisionPanel } from '../components/DecisionPanel';
 import { submittedAt, useOrderedReviewQueue } from '../queries';
@@ -87,6 +88,7 @@ export function ReviewPage() {
   const id = Number(params.ticketId);
   const validId = Number.isInteger(id) && id > 0;
   useDocumentTitle(validId ? `Review ${id}` : 'Review');
+  usePageHeading('Review', 'Check the photos and readings, then approve the job or send it back.');
   const ticket = useTicket(validId ? id : null);
   const queue = useOrderedReviewQueue();
   const data = ticket.data;

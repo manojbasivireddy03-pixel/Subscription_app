@@ -129,12 +129,21 @@ describe('realtime', () => {
       const onSubmit = await listen(everyone, () => submit(t, w.techA, ticket.id));
       expect(types(onSubmit(w.techA))).toEqual(['ticket.updated']);
       expect(types(onSubmit(w.sales))).toEqual(['ticket.updated']);
-      expect(types(onSubmit(w.admin))).toEqual(['ticket.updated', 'review.changed']);
+      // Admins are also alerted that a job is waiting for their review.
+      expect(types(onSubmit(w.admin))).toEqual([
+        'notification.created',
+        'ticket.updated',
+        'review.changed',
+      ]);
       expect(onSubmit(w.techB)).toEqual([]);
 
       const onApprove = await listen(everyone, () => approve(t, w, ticket.id));
       // The technician's stock changed too: the device left their inventory.
-      expect(types(onApprove(w.techA)).sort()).toEqual(['inventory.changed', 'ticket.updated']);
+      expect(types(onApprove(w.techA)).sort()).toEqual([
+        'inventory.changed',
+        'notification.created',
+        'ticket.updated',
+      ]);
       expect(types(onApprove(w.admin))).toEqual(['ticket.updated', 'review.changed']);
       expect(types(onApprove(w.sales))).toEqual(['ticket.updated']);
       expect(onApprove(w.techB)).toEqual([]);

@@ -20,7 +20,9 @@ import { useTechnicians } from '@/features/technicians/queries';
 import { CHECK_FIELDS, errorMessage, serverFieldErrors } from '@/lib/errors';
 import { type FieldErrors, focusFirstError, zodFieldErrors } from '@/lib/forms';
 import { plural, todayDateOnly } from '@/lib/format';
+import { usePageHeading } from '@/lib/pageHeading';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
+import { TechnicianPicker } from '../components/TechnicianPicker';
 import type { TicketDrawerState } from '../components/TicketDrawer';
 import { initialBroadcast } from '../lib/ticketText';
 import { useCreateTicket } from '../queries';
@@ -44,6 +46,30 @@ interface FormValues {
 }
 type FieldName = keyof FormValues;
 
+/** What happens once the ticket is raised. */
+type DispatchChoice = 'TECHNICIAN' | 'BROADCAST' | 'LATER';
+const DISPATCH_OPTIONS: ReadonlyArray<{
+  value: DispatchChoice;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'TECHNICIAN',
+    label: 'Assign a technician',
+    description: 'They get the job on their phone and accept or reject it.',
+  },
+  {
+    value: 'BROADCAST',
+    label: 'Offer to the city',
+    description: 'Every online technician in the city; the first to accept gets it.',
+  },
+  {
+    value: 'LATER',
+    label: 'Assign later',
+    description: 'Keep it under "Needs a technician" until you choose.',
+  },
+];
+
 const INITIAL: FormValues = {
   type: 'INSTALLATION',
   plan: '',
@@ -64,20 +90,20 @@ const INITIAL: FormValues = {
 
 const LABELS: Record<FieldName, string> = {
   type: 'Job type',
-  plan: 'Device type (plan)',
-  vehicleNumber: 'Vehicle number',
-  foName: 'FO name',
-  foPhone: 'FO phone number',
-  appointmentFrom: 'Appointment start',
-  appointmentTo: 'Appointment end',
-  dueDate: 'Due date',
+  plan: 'Device type',
+  vehicleNumber: 'Vehicle registration number',
+  foName: 'Fleet owner name',
+  foPhone: 'Fleet owner phone number',
+  appointmentFrom: 'Appointment start date',
+  appointmentTo: 'Appointment end date',
+  dueDate: 'Job completion due date',
   city: 'City',
   state: 'State',
   streetAddress: 'Street address',
   relayInstallation: 'Relay installation',
-  serviceChargeApplicable: 'Service charge',
+  serviceChargeApplicable: 'Service charge applicable',
   issueDescription: 'Issue description',
-  existingDeviceIdentifier: 'Existing device identifier',
+  existingDeviceIdentifier: 'Device identifier already on the vehicle',
 };
 
 /** The request body exactly as the contract wants it; optional blanks are left out. */
@@ -138,6 +164,10 @@ function FormSection({
 }
 
 export function RaiseTicketPage() {
+  usePageHeading(
+    'Raise ticket',
+    'Fill in the job, then choose who does it: a technician you pick (they accept or reject it), everyone online in the city, or nobody yet.',
+  );
   useDocumentTitle('Raise ticket');
   const navigate = useNavigate();
   const create = useCreateTicket();
@@ -151,6 +181,12 @@ export function RaiseTicketPage() {
   const [serverErrors, setServerErrors] = useState<FieldErrors>({});
   /** Due date follows the appointment end until someone types a different one. */
   const [dueDateEdited, setDueDateEdited] = useState(false);
+  const [dispatchChoice, setDispatchChoice] = useState<DispatchChoice>('TECHNICIAN');
+  const [technicianId, setTechnicianId] = useState('');
+  const technicianError =
+    submitted && dispatchChoice === 'TECHNICIAN' && !technicianId
+      ? 'Choose the technician for this job'
+      : undefined;
 
   const body = useMemo(() => toBody(values), [values]);
   const clientErrors = useMemo(() => {
@@ -190,23 +226,43 @@ export function RaiseTicketPage() {
       focusFirstError(formRef.current, zodFieldErrors(parsed.error, body, LABELS));
       return;
     }
+    if (dispatchChoice === 'TECHNICIAN' && !technicianId) {
+      formRef.current
+        ?.querySelector('[data-testid="technician-picker"]')
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     setServerErrors({});
-    create.mutate(parsed.data, {
-      onSuccess: (ticket) => {
-        const broadcast = initialBroadcast(ticket);
-        toast.success(`Ticket ${ticket.id} raised.${broadcast ? ` ${broadcast.message}.` : ''}`);
-        const state: TicketDrawerState = { justRaised: true };
-        void navigate(`/tickets/${ticket.id}`, { state });
+    const dispatch =
+      dispatchChoice === 'TECHNICIAN'
+        ? { mode: 'TECHNICIAN' as const, technicianId }
+        : { mode: dispatchChoice };
+    create.mutate(
+      { ...parsed.data, dispatch },
+      {
+        onSuccess: (ticket) => {
+          const broadcast = initialBroadcast(ticket);
+          const chosen = technicians.data?.find((t) => t.id === technicianId)?.name;
+          toast.success(
+            ticket.status === 'PENDING_DISPATCH'
+              ? `Ticket ${ticket.id} raised. Assign a technician when you are ready.`
+              : ticket.dispatchMode === 'DIRECT'
+                ? `Ticket ${ticket.id} raised and offered to ${chosen ?? 'the technician'}.`
+                : `Ticket ${ticket.id} raised.${broadcast ? ` ${broadcast.message}.` : ''}`,
+          );
+          const state: TicketDrawerState = { justRaised: true };
+          void navigate(`/tickets/${ticket.id}`, { state });
+        },
+        onError: (error) => {
+          const fields: FieldErrors = {};
+          for (const [path, message] of Object.entries(serverFieldErrors(error))) {
+            fields[path.replace(/^body\./, '')] = message;
+          }
+          setServerErrors(fields);
+          focusFirstError(formRef.current, fields);
+        },
       },
-      onError: (error) => {
-        const fields: FieldErrors = {};
-        for (const [path, message] of Object.entries(serverFieldErrors(error))) {
-          fields[path.replace(/^body\./, '')] = message;
-        }
-        setServerErrors(fields);
-        focusFirstError(formRef.current, fields);
-      },
-    });
+    );
   };
 
   const today = todayDateOnly();
@@ -217,12 +273,11 @@ export function RaiseTicketPage() {
   const cities = [...new Set(roster.flatMap((t) => (t.city ? [t.city] : [])))].sort();
   const cityKey = values.city.trim().toLowerCase();
   const inCity = roster.filter((t) => (t.city ?? '').trim().toLowerCase() === cityKey);
-  const cityHint: ReactNode = !cityKey
-    ? 'The job is offered to online technicians based in this city.'
-    : !technicians.data
-      ? 'The job is offered to online technicians based in this city.'
+  const cityHint: ReactNode =
+    !cityKey || !technicians.data
+      ? 'Technicians based in this city are suggested first.'
       : inCity.length === 0
-        ? `No technician is based in ${values.city.trim()}. The ticket will wait until you assign it.`
+        ? `No technician is based in ${values.city.trim()}. Choose someone willing to travel, or assign later.`
         : `${plural(inCity.length, 'technician')} based here, ${inCity.filter((t) => t.isOnline).length} online now.`;
 
   const unplacedServerErrors = Object.entries(serverErrors).filter(([key]) => !(key in LABELS));
@@ -240,13 +295,6 @@ export function RaiseTicketPage() {
               <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
               Tickets
             </Link>
-            <h1 className="mt-2 text-[26px] leading-tight font-bold tracking-tight text-ink">
-              Raise ticket
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              When you raise it, the job is offered to every online technician in the city. The
-              first to accept gets it.
-            </p>
 
             <div className="mt-6 space-y-4">
               {create.isError ? (
@@ -456,7 +504,7 @@ export function RaiseTicketPage() {
                   data-testid="field-relayInstallation"
                 />
                 <SwitchField
-                  label="Service charge applicable"
+                  label={LABELS.serviceChargeApplicable}
                   name="serviceChargeApplicable"
                   description="The technician is told a charge applies to this visit."
                   checked={values.serviceChargeApplicable}
@@ -503,6 +551,32 @@ export function RaiseTicketPage() {
                   />
                 </FormSection>
               ) : null}
+
+              <FormSection
+                title="Who does the job"
+                description="You are told when the technician accepts or rejects, with their reason."
+              >
+                <div className="col-span-2">
+                  <RadioCards
+                    legend="After raising the ticket"
+                    name="dispatch"
+                    value={dispatchChoice}
+                    options={DISPATCH_OPTIONS}
+                    onChange={setDispatchChoice}
+                    testId="field-dispatch"
+                  />
+                </div>
+                {dispatchChoice === 'TECHNICIAN' ? (
+                  <div className="col-span-2">
+                    <TechnicianPicker
+                      city={values.city}
+                      value={technicianId}
+                      onChange={setTechnicianId}
+                      error={technicianError}
+                    />
+                  </div>
+                ) : null}
+              </FormSection>
             </div>
           </div>
         </div>

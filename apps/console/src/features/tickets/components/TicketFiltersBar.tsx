@@ -55,7 +55,7 @@ export function TicketFiltersBar({
         label="Search tickets"
         hideLabel
         type="search"
-        placeholder="Vehicle, ticket ID or FO"
+        placeholder="Vehicle, ticket ID or fleet owner"
         value={q}
         onChange={(event) => setQ(event.target.value)}
         leading={<Search size={16} strokeWidth={2} aria-hidden="true" />}

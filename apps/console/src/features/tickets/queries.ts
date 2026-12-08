@@ -101,6 +101,21 @@ export function useAssignTicket(id: number) {
   });
 }
 
+/** Offer several tickets (every vehicle of a sale) to one technician. */
+export function useBulkAssignTickets() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { ticketIds: number[]; technicianId: string }) =>
+      api.call(routes.tickets.bulkAssign, { body }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.tickets.all });
+      void client.invalidateQueries({ queryKey: queryKeys.sales.all });
+      void client.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+      void client.invalidateQueries({ queryKey: queryKeys.technicians.all });
+    },
+  });
+}
+
 export function useCancelTicket(id: number) {
   const client = useQueryClient();
   return useMutation({

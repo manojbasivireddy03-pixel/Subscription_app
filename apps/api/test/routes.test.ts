@@ -89,7 +89,7 @@ describe('route table', () => {
   });
 
   it('reports schema failures as VALIDATION_ERROR with errors per field', async () => {
-    const failure = await t.fail(routes.tickets.create, w.sales.token, {
+    const failure = await t.fail(routes.tickets.create, w.admin.token, {
       body: ticketBody({
         vehicleNumber: 'not a plate',
         foPhone: '123',
@@ -145,7 +145,7 @@ describe('route table', () => {
     });
     expect(farPage.code).toBe('VALIDATION_ERROR');
 
-    const nulByte = await t.fail(routes.tickets.create, w.sales.token, {
+    const nulByte = await t.fail(routes.tickets.create, w.admin.token, {
       body: ticketBody({ foName: 'Null\u0000Byte Fleet' }),
     });
     expect(nulByte).toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
@@ -155,7 +155,7 @@ describe('route table', () => {
     const response = await t.app.inject({
       method: 'POST',
       url: `${API_PREFIX}/tickets/999/rebroadcast`,
-      headers: { ...bearer(w.sales.token), 'content-type': 'application/json' },
+      headers: { ...bearer(w.admin.token), 'content-type': 'application/json' },
     });
     expect(response.statusCode).toBe(404);
     expect(ErrorBody.parse(response.json()).error.code).toBe('NOT_FOUND');

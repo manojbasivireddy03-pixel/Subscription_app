@@ -64,6 +64,34 @@
   }
 }
 
+/* A new alert: the bell swings a few times from its top. */
+@keyframes bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  30% {
+    transform: rotate(-14deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+@utility animate-bell-ring {
+  transform-origin: 50% 2px;
+  animation: bell-ring 900ms ease-in-out;
+}
+
 @utility animate-drawer-in {
   animation: drawer-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

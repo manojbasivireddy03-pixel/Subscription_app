@@ -7,6 +7,7 @@ import {
   ticketTypeLabel,
 } from '@fsm/contract';
 import { Phone } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Fact, Facts } from '@/components/ui/Card';
 import { formatDateTime, formatPhone } from '@/lib/format';
 
@@ -18,13 +19,24 @@ export function TicketFacts({ ticket }: { ticket: TicketDetail }) {
   return (
     <Facts>
       <Fact label="Job type">{ticketTypeLabel(ticket.type)}</Fact>
-      <Fact label="Device type (plan)">{PLAN_LABEL[ticket.plan]}</Fact>
-      <Fact label="Vehicle number" codeLike>
+      <Fact label="Device type">{PLAN_LABEL[ticket.plan]}</Fact>
+      <Fact label="Vehicle registration number" codeLike>
         {ticket.vehicleNumber}
       </Fact>
       <Fact label="Assigned to">{ticket.assigneeName ?? 'Nobody yet'}</Fact>
-      <Fact label="FO name">{ticket.foName}</Fact>
-      <Fact label="FO phone number" codeLike>
+      {ticket.saleId ? (
+        <Fact label="Raised from sale">
+          <Link
+            to={`/sales?sale=${ticket.saleId}`}
+            className="font-semibold text-brand-600 hover:underline"
+            data-testid="ticket-sale-link"
+          >
+            Sale {ticket.saleId}
+          </Link>
+        </Fact>
+      ) : null}
+      <Fact label="Fleet owner name">{ticket.foName}</Fact>
+      <Fact label="Fleet owner phone number" codeLike>
         {ticket.foPhone ? (
           <a
             href={telHref(ticket.foPhone)}

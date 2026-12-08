@@ -82,7 +82,7 @@ test('handover screenshots', async ({ openPhone, openConsole }) => {
     await expect(page.getByTestId('pagination-summary')).toBeVisible();
     await shot(page, '18-console-inventory');
 
-    await admin.nav('simulator').click();
+    await page.goto('/simulator');
     await page.getByTestId(`tracker-${SEEDED.fuelInstall.tracker}`).click();
     await expect(page.getByTestId('simulator-controls')).toBeVisible();
     await expect(page.getByTestId('sim-health')).toContainText('Device status');

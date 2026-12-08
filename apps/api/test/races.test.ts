@@ -183,7 +183,7 @@ describe('races', () => {
 
         const [accepted, declined] = await Promise.all([
           t.send(routes.offers.accept, tech.token, { params }),
-          t.send(routes.offers.decline, tech.token, { params }),
+          t.send(routes.offers.decline, tech.token, { params, body: { reason: 'Busy elsewhere' } }),
         ]);
 
         const after = await t.ok(routes.tickets.get, w.sales.token, { params: { id: ticket.id } });
@@ -214,9 +214,15 @@ describe('races', () => {
       const ticket = await raise(t, w);
       const { items } = await t.ok(routes.me.offers, w.techA.token);
       const offer = items.find((item) => item.ticketId === ticket.id);
-      await t.ok(routes.offers.decline, w.techA.token, { params: { id: offer?.id ?? '' } });
+      await t.ok(routes.offers.decline, w.techA.token, {
+        params: { id: offer?.id ?? '' },
+        body: { reason: 'Busy elsewhere' },
+      });
       // Declining twice in a row stays harmless.
-      await t.ok(routes.offers.decline, w.techA.token, { params: { id: offer?.id ?? '' } });
+      await t.ok(routes.offers.decline, w.techA.token, {
+        params: { id: offer?.id ?? '' },
+        body: { reason: 'Busy elsewhere' },
+      });
       expect((await accept(t, w.techB, ticket.id)).assigneeId).toBe(w.techB.id);
     });
   });

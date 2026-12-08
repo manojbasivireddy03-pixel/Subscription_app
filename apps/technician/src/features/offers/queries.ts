@@ -36,10 +36,12 @@ export function useAcceptOffer() {
   });
 }
 
+/** Reject a job. The reason goes to the office, which picks someone else. */
 export function useDeclineOffer() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (offerId: string) => api.call(routes.offers.decline, { params: { id: offerId } }),
+    mutationFn: ({ offerId, reason }: { offerId: string; reason: string }) =>
+      api.call(routes.offers.decline, { params: { id: offerId }, body: { reason } }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: qk.offers });
       void queryClient.invalidateQueries({ queryKey: qk.stats });

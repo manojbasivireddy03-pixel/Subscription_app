@@ -4,7 +4,16 @@ import type { z } from 'zod';
 import type { Actor } from '../../core/auth';
 import { type Ctx, inTransaction } from '../../core/context';
 import { invalidState } from '../../core/errors';
-import { type DeviceRow, devices, ticketReviews, type TicketRow, tickets } from '../../db/schema';
+import {
+  type DeviceRow,
+  devices,
+  sales,
+  subscriptions,
+  ticketReviews,
+  type TicketRow,
+  tickets,
+} from '../../db/schema';
+import { notify } from '../notifications/service';
 import {
   notifyInventoryChanged,
   notifyReviewChanged,
@@ -142,7 +151,32 @@ async function approve(tx: Ctx, actor: Actor, ticket: TicketRow): Promise<Ticket
     `Approved and activated on ${ticket.vehicleNumber}${faulty ? `. Replaced device marked faulty: ${faulty}` : ''}`,
   );
   notifyInventoryChanged(tx, ticket.assigneeId);
+  await notify(tx, [ticket.assigneeId], {
+    kind: 'JOB_APPROVED',
+    title: `${ticket.vehicleNumber} approved`,
+    body: 'Your installation passed review and the device is active. Good work.',
+    ticketId: ticket.id,
+  });
+  await notifySeller(tx, ticket);
   return closed;
+}
+
+/** The salesperson who sold this vehicle's plan hears that it is now running. */
+async function notifySeller(tx: Ctx, ticket: TicketRow): Promise<void> {
+  const [sale] = await tx.db
+    .select({ saleId: sales.id, soldBy: sales.soldBy })
+    .from(subscriptions)
+    .innerJoin(sales, eq(sales.id, subscriptions.saleId))
+    .where(eq(subscriptions.ticketId, ticket.id))
+    .limit(1);
+  if (!sale) return;
+  await notify(tx, [sale.soldBy], {
+    kind: 'INSTALLATION_DONE',
+    title: `${ticket.vehicleNumber} is installed`,
+    body: `The installation from sale ${sale.saleId} was approved and the customer's plan is now active.`,
+    ticketId: ticket.id,
+    saleId: sale.saleId,
+  });
 }
 
 async function reject(
@@ -160,6 +194,12 @@ async function reject(
     actor.id,
     `Sent back for rework from ${stepName(reopened)}: ${review.note ?? ''}`.trim(),
   );
+  await notify(tx, [ticket.assigneeId], {
+    kind: 'JOB_REWORK',
+    title: `${ticket.vehicleNumber} needs rework`,
+    body: `Redo from ${stepName(reopened)}. ${review.note ?? ''}`.trim(),
+    ticketId: ticket.id,
+  });
   return rework;
 }
 

@@ -23,6 +23,7 @@ import { type FieldErrors, focusFirstError, zodFieldErrors } from '@/lib/forms';
 import { formatInr, plural, todayDateOnly } from '@/lib/format';
 import { PAYMENT_MODE_LABEL } from '@/lib/labels';
 import { validityLine } from '@/features/plans/lib/planText';
+import { usePageHeading } from '@/lib/pageHeading';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { ExistingCustomerPicker } from '../components/CustomerPicker';
 import { useCreateSale } from '../queries';
@@ -193,6 +194,10 @@ function FormSection({
 
 /** Record a sale: the customer, the plan, the vehicles, the visit and the payment. */
 export function NewSalePage() {
+  usePageHeading(
+    'New sale',
+    "Record who is buying, which plan and how they pay. A device plan raises one installation ticket per vehicle, and each vehicle's subscription starts when its installation is approved. A software plan starts the day it is sold.",
+  );
   useDocumentTitle('New sale');
   const navigate = useNavigate();
   const create = useCreateSale();
@@ -270,7 +275,7 @@ export function NewSalePage() {
       onSuccess: (sale) => {
         toast.success(
           sale.planKind === 'DEVICE'
-            ? `Sale ${sale.id} saved. ${plural(sale.subscriptions.length, 'installation ticket')} raised and offered to technicians.`
+            ? `Sale ${sale.id} saved. ${plural(sale.subscriptions.length, 'installation ticket')} raised; the admin has been told to assign a technician.`
             : `Sale ${sale.id} saved. The ${sale.planName} subscription is active from today.`,
         );
         void navigate('/sales');
@@ -312,14 +317,6 @@ export function NewSalePage() {
               <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
               Sales
             </Link>
-            <h1 className="mt-2 text-[26px] leading-tight font-bold tracking-tight text-ink">
-              New sale
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              Record who is buying, which plan and how they pay. A device plan raises one
-              installation ticket per vehicle, and each vehicle's subscription starts when its
-              installation is approved. A software plan starts the day it is sold.
-            </p>
 
             <div className="mt-6 space-y-4">
               {create.isError ? (
@@ -633,7 +630,7 @@ export function NewSalePage() {
                           value={values.site.city}
                           onChange={(event) => setSite('city', event.target.value)}
                           error={errorFor('site.city')}
-                          hint="The job is offered to technicians based in this city."
+                          hint="Where the vehicles are. The admin assigns a technician from here."
                           autoComplete="off"
                           data-testid="field-site-city"
                         />

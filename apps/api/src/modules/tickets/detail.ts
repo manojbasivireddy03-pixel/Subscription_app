@@ -5,6 +5,7 @@ import type { Ctx } from '../../core/context';
 import type { Db } from '../../db/client';
 import {
   devices,
+  subscriptions,
   ticketDevices,
   ticketEvents,
   ticketPhotos,
@@ -82,6 +83,16 @@ async function loadLatestReview(db: Db, ticketId: number): Promise<TicketReview 
   };
 }
 
+/** The sale that raised the ticket, through the subscription it installs. */
+async function loadSaleId(db: Db, ticketId: number): Promise<number | null> {
+  const [row] = await db
+    .select({ saleId: subscriptions.saleId })
+    .from(subscriptions)
+    .where(eq(subscriptions.ticketId, ticketId))
+    .limit(1);
+  return row?.saleId ?? null;
+}
+
 async function loadTimeline(db: Db, ticketId: number): Promise<TicketEvent[]> {
   const rows = await db
     .select({
@@ -117,6 +128,7 @@ export async function buildTicketDetail(
   const bound = await loadBoundDevices(ctx.db, ticket.id);
   const review = await loadLatestReview(ctx.db, ticket.id);
   const events = await loadTimeline(ctx.db, ticket.id);
+  const saleId = await loadSaleId(ctx.db, ticket.id);
 
   return toTicketDetail(
     {
@@ -128,6 +140,7 @@ export async function buildTicketDetail(
       devices: bound,
       review,
       events,
+      saleId,
     },
     viewer,
   );

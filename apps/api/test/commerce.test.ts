@@ -213,10 +213,13 @@ describe('plans, sales and subscriptions', () => {
         const ticket = await t.ok(routes.tickets.get, w.sales.token, {
           params: { id: subscription.ticketId! },
         });
+        // Waits for an admin to choose a technician; nobody is offered it yet.
         expect(ticket).toMatchObject({
           type: 'INSTALLATION',
           plan: 'AIS',
-          status: 'OPEN',
+          status: 'PENDING_DISPATCH',
+          dispatchMode: null,
+          saleId: sale.id,
           vehicleNumber: subscription.vehicleNumber,
           foName: 'Murugan Transports',
           city: 'Chennai',
@@ -224,6 +227,17 @@ describe('plans, sales and subscriptions', () => {
           relayInstallation: true,
         });
       }
+
+      expect((await t.ok(routes.me.offers, w.techA.token)).items).toEqual([]);
+      const { items: alerts } = await t.ok(routes.notifications.list, w.admin.token);
+      expect(alerts[0]).toMatchObject({ kind: 'SALE_CREATED', saleId: sale.id, readAt: null });
+      expect(alerts[0]?.title).toBe(`New sale ${sale.id}: ${vehicles.length} vehicles to install`);
+      // The salesperson is not the one who dispatches, so they are not alerted.
+      expect((await t.ok(routes.notifications.list, w.sales.token)).unread).toBe(0);
+      const raised = await t.ok(routes.tickets.list, w.sales.token, {
+        query: { saleId: sale.id, status: 'PENDING_DISPATCH' },
+      });
+      expect(raised.total).toBe(vehicles.length);
 
       // The customer can be picked for the next sale.
       const found = await t.ok(routes.customers.list, w.sales.token, { query: { q: 'murugan' } });
@@ -372,10 +386,18 @@ describe('plans, sales and subscriptions', () => {
       const sale = await t.ok(routes.sales.create, w.sales.token, { body: saleBody() });
       const subscription = sale.subscriptions[0]!;
       const tracker = await addDevice(t, { type: 'AIS', holder: w.techA });
+      await t.ok(routes.tickets.assign, w.admin.token, {
+        params: { id: subscription.ticketId! },
+        body: { technicianId: w.techA.id },
+      });
       const ticket = await accept(t, w.techA, subscription.ticketId!);
       await completeGpsWorkflow(t, w.techA, ticket, tracker.identifier);
       await submit(t, w.techA, ticket.id);
       await approve(t, w, ticket.id);
+      // The salesperson hears that the vehicle they sold is now running.
+      const { items: salesAlerts } = await t.ok(routes.notifications.list, w.sales.token);
+      expect(salesAlerts.map((n) => n.kind)).toEqual(['INSTALLATION_DONE']);
+      expect(salesAlerts[0]).toMatchObject({ saleId: sale.id, ticketId: ticket.id });
 
       const find = async (query: Record<string, unknown> = {}) =>
         (
@@ -414,7 +436,7 @@ describe('plans, sales and subscriptions', () => {
     it('is cancelled with its installation ticket', async () => {
       const sale = await t.ok(routes.sales.create, w.sales.token, { body: saleBody() });
       const subscription = sale.subscriptions[0]!;
-      await t.ok(routes.tickets.cancel, w.sales.token, {
+      await t.ok(routes.tickets.cancel, w.admin.token, {
         params: { id: subscription.ticketId! },
         body: { reason: 'Customer changed their mind' },
       });

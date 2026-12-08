@@ -95,6 +95,7 @@ const GROUP_TITLE: Record<keyof typeof routes, string> = {
   sales: 'Sales',
   subscriptions: 'Subscriptions',
   customerUsers: 'Subscription users',
+  notifications: 'Notifications',
   simulator: 'Simulator',
 };
 
@@ -260,12 +261,12 @@ function errorTable(): string {
 const EVENT_AUDIENCE: Record<RealtimeEventType, { to: string; when: string; scope: string }> = {
   'offer.created': {
     to: 'The technician the offer belongs to',
-    when: 'A ticket is raised or re-broadcast in their city, or they go online with unclaimed tickets waiting',
+    when: 'An admin offers them a job, a ticket is offered to their whole city, or they go online with city-wide offers waiting',
     scope: '`field.jobs`',
   },
   'offer.closed': {
     to: 'The technician the offer belongs to',
-    when: 'Someone else accepted, the ticket was assigned manually or cancelled, or the offer expired',
+    when: 'Someone else accepted, an admin gave the job to someone else or withdrew it, it was cancelled, or the offer expired',
     scope: '`field.jobs`',
   },
   'ticket.updated': {
@@ -282,6 +283,11 @@ const EVENT_AUDIENCE: Record<RealtimeEventType, { to: string; when: string; scop
     to: 'The technician whose stock changed',
     when: 'A device was claimed, reported lost or found, issued or returned by an admin, or installed on approval',
     scope: '`field.inventory` for technicians; `inventory.view` for staff',
+  },
+  'notification.created': {
+    to: 'The one person the notification is for',
+    when: 'A sale needs dispatching, a job was offered, accepted, rejected, expired, withdrawn, cancelled, submitted, approved or sent back',
+    scope: 'Any signed-in user (it is addressed to them)',
   },
   ping: {
     to: 'Every open stream',

@@ -1,4 +1,4 @@
-import type { RealtimeEvent } from '@fsm/contract';
+import type { NotificationKind, RealtimeEvent } from '@fsm/contract';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { toast } from '@/components/ui/toast';
@@ -14,6 +14,18 @@ const CLOSED_COPY: Record<Extract<RealtimeEvent, { type: 'offer.closed' }>['reas
   ASSIGNED_MANUALLY: 'This job was assigned to another technician',
   CANCELLED: 'This job was cancelled',
   EXPIRED: 'This job offer has expired',
+  WITHDRAWN: 'The office withdrew this job offer',
+};
+
+/**
+ * Alerts that deserve a toast wherever the technician is. A job offer has its own sheet, so
+ * it only refreshes the bell.
+ */
+const TOAST: Partial<Record<NotificationKind, 'success' | 'info' | 'error'>> = {
+  JOB_WITHDRAWN: 'info',
+  JOB_CANCELLED: 'info',
+  JOB_REWORK: 'error',
+  JOB_APPROVED: 'success',
 };
 
 /**
@@ -63,6 +75,17 @@ function handleEvent(event: RealtimeEvent, queryClient: QueryClient): void {
       void queryClient.invalidateQueries({ queryKey: qk.inventory.all });
       break;
     }
+    case 'notification.created': {
+      const tone = TOAST[event.notification.kind];
+      if (tone) toast[tone](event.notification.title);
+      void queryClient.invalidateQueries({ queryKey: qk.notifications });
+      if (event.notification.ticketId !== null) {
+        void queryClient.invalidateQueries({
+          queryKey: qk.tickets.one(event.notification.ticketId),
+        });
+      }
+      break;
+    }
     case 'review.changed':
     case 'ping':
       break;
@@ -90,6 +113,7 @@ export function useRealtime(enabled = true): void {
         if (hasBeenOpen) {
           // Back after a drop: anything may have changed while we were not listening.
           void queryClient.invalidateQueries({ queryKey: qk.offers });
+          void queryClient.invalidateQueries({ queryKey: qk.notifications });
           void queryClient.invalidateQueries({ queryKey: qk.tickets.all });
           void queryClient.invalidateQueries({ queryKey: qk.inventory.all });
           void queryClient.invalidateQueries({ queryKey: qk.stats });

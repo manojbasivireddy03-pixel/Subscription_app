@@ -59,11 +59,10 @@ export const ROLE_PERMISSION_SCOPES: Record<Role, readonly PermissionScope[]> = 
     'customer_users.manage',
     'simulator.manage',
   ],
+  // Sales record sales only: raising tickets and choosing technicians is the admin's job.
   SALES: [
     'dashboard.view',
     'tickets.view',
-    'tickets.create',
-    'tickets.dispatch',
     'technicians.view',
     'inventory.view',
     'sales.view',
@@ -106,7 +105,10 @@ export type TicketType = z.infer<typeof TicketType>;
 /**
  * Ticket lifecycle.
  *
- * OPEN         raised by sales, being offered to technicians, nobody owns it yet
+ * PENDING_DISPATCH  raised (by a sale, or by an admin who chose "assign later"), waiting for an
+ *                   admin to choose a technician; offered to nobody
+ * OPEN         on offer: to one technician the admin chose, or to every online technician in the
+ *              city. Nobody owns it yet
  * ASSIGNED     a technician accepted the job, no step started
  * IN_PROGRESS  at least one workflow step is complete
  * IN_REVIEW    technician submitted; IoT team is reviewing before activation
@@ -115,6 +117,7 @@ export type TicketType = z.infer<typeof TicketType>;
  * CANCELLED    withdrawn by sales/admin
  */
 export const TicketStatus = z.enum([
+  'PENDING_DISPATCH',
   'OPEN',
   'ASSIGNED',
   'IN_PROGRESS',
@@ -202,6 +205,15 @@ export type WorkflowStatus = z.infer<typeof WorkflowStatus>;
 export const OfferStatus = z.enum(['PENDING', 'ACCEPTED', 'DECLINED', 'EXPIRED']);
 export type OfferStatus = z.infer<typeof OfferStatus>;
 
+/**
+ * How an OPEN ticket is on offer.
+ *
+ * DIRECT     an admin offered it to one named technician, who accepts or rejects it
+ * BROADCAST  offered to every online technician in the city; the first to accept gets it
+ */
+export const DispatchMode = z.enum(['DIRECT', 'BROADCAST']);
+export type DispatchMode = z.infer<typeof DispatchMode>;
+
 export const PhotoSlot = z.enum([
   'DEVICE_IMEI',
   'POWER_IGNITION',
@@ -273,6 +285,14 @@ export const TicketEventType = z.enum([
   'BROADCAST',
   'ACCEPTED',
   'ASSIGNED_MANUALLY',
+  /** An admin offered the job to one technician. */
+  'OFFERED',
+  /** A technician rejected the job, with their reason. */
+  'DECLINED',
+  /** A technician did not answer an offer made to them alone in time. */
+  'OFFER_EXPIRED',
+  /** An admin took the job back from a technician to give it to someone else. */
+  'WITHDRAWN',
   'STEP_COMPLETED',
   'SUBMITTED',
   'APPROVED',
@@ -280,6 +300,39 @@ export const TicketEventType = z.enum([
   'CANCELLED',
 ]);
 export type TicketEventType = z.infer<typeof TicketEventType>;
+
+/**
+ * What an in-app alert is about. Each one is stored per recipient so it survives being offline.
+ *
+ * To admins:
+ *   SALE_CREATED        a sale raised installation tickets that need a technician
+ *   OFFER_ACCEPTED      the technician an admin chose accepted the job
+ *   OFFER_DECLINED      that technician rejected it (the reason is in the body)
+ *   OFFER_EXPIRED       that technician did not answer in time
+ *   JOB_SUBMITTED       a technician submitted a job for review
+ * To technicians:
+ *   JOB_OFFERED         an admin offered them a job
+ *   JOB_WITHDRAWN       an admin gave a job they were offered or held to someone else
+ *   JOB_CANCELLED       a job they were offered or held was cancelled
+ *   JOB_REWORK          their submission was sent back
+ *   JOB_APPROVED        their submission was approved
+ * To the salesperson who made the sale:
+ *   INSTALLATION_DONE   a vehicle from their sale was installed and its plan is active
+ */
+export const NotificationKind = z.enum([
+  'SALE_CREATED',
+  'OFFER_ACCEPTED',
+  'OFFER_DECLINED',
+  'OFFER_EXPIRED',
+  'JOB_SUBMITTED',
+  'JOB_OFFERED',
+  'JOB_WITHDRAWN',
+  'JOB_CANCELLED',
+  'JOB_REWORK',
+  'JOB_APPROVED',
+  'INSTALLATION_DONE',
+]);
+export type NotificationKind = z.infer<typeof NotificationKind>;
 
 /**
  * A fleet owner's paid plan on one vehicle.
