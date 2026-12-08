@@ -1,8 +1,9 @@
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
 import { useRealtimeSync } from './useRealtimeSync';
 
-/** Signed-in frame: navigation on the left, the current page on the right. */
+/** Signed-in frame: navigation on the left; the top bar and the current page on the right. */
 export function Shell() {
   useRealtimeSync();
   return (
@@ -14,9 +15,12 @@ export function Shell() {
         Skip to content
       </a>
       <Sidebar />
-      <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-hidden outline-none">
-        <Outlet />
-      </main>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <TopBar />
+        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-hidden outline-none">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

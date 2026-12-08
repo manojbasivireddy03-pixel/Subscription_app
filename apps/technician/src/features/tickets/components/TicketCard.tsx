@@ -8,7 +8,7 @@ import { paths } from '@/lib/paths';
 
 /**
  * One ticket in the list. The whole card opens the ticket (the footer link is stretched
- * over it); "Call FO" sits above that layer so it dials instead.
+ * over it); "Call fleet owner" sits above that layer so it dials instead.
  */
 export function TicketCard({ ticket }: { ticket: TicketSummary }) {
   const status = ticketStatusLabel(ticket);
@@ -35,11 +35,11 @@ export function TicketCard({ ticket }: { ticket: TicketSummary }) {
             </dd>
           </div>
           <div className="flex items-baseline justify-between gap-4">
-            <dt className="shrink-0 text-label text-muted">Due date</dt>
+            <dt className="shrink-0 text-label text-muted">Job completion due date</dt>
             <dd className="id-text text-body font-medium text-ink">{formatDate(ticket.dueDate)}</dd>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <dt className="shrink-0 text-label text-muted">FO phone number</dt>
+            <dt className="shrink-0 text-label text-muted">Fleet owner phone number</dt>
             <dd>
               {ticket.foPhone ? (
                 <CallLink
@@ -48,7 +48,7 @@ export function TicketCard({ ticket }: { ticket: TicketSummary }) {
                   testId={`call-fo-${ticket.id}`}
                   className="relative z-10"
                 >
-                  Call FO
+                  Call fleet owner
                 </CallLink>
               ) : (
                 <span className="text-body text-muted">Not available</span>

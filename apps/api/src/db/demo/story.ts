@@ -1,8 +1,13 @@
-import { CreateTicketBody, type Plan, type TicketType } from '@fsm/contract';
+import { CreateTicketBody, type Plan, type TicketDispatch, type TicketType } from '@fsm/contract';
 import type { ManualClock } from '../../core/clock';
 import type { Ctx } from '../../core/context';
 import { businessDate } from '../../core/time';
-import { assignTicket, sweepExpiredOffers } from '../../modules/dispatch/service';
+import {
+  assignTicket,
+  declineOffer,
+  listMyOffers,
+  sweepExpiredOffers,
+} from '../../modules/dispatch/service';
 import { reportLost } from '../../modules/inventory/service';
 import { reviewTicket } from '../../modules/review/service';
 import { setAvailability } from '../../modules/technicians/service';
@@ -30,6 +35,8 @@ interface NewJob {
   serviceCharge?: boolean;
   issue?: string;
   existingDevice?: string;
+  /** Defaults to offering the job to the whole city. */
+  dispatch?: TicketDispatch;
 }
 
 /**
@@ -61,7 +68,7 @@ class Story {
     const today = this.clock.now();
     const ticket = await createTicket(
       this.ctx,
-      this.people.sales,
+      this.people.admin,
       CreateTicketBody.parse({
         type: job.type ?? 'INSTALLATION',
         plan: job.plan,
@@ -78,6 +85,7 @@ class Story {
         serviceChargeApplicable: job.serviceCharge ?? false,
         issueDescription: job.issue,
         existingDeviceIdentifier: job.existingDevice,
+        dispatch: job.dispatch,
       }),
     );
     return ticket.id;
@@ -135,6 +143,7 @@ class Story {
     await this.replacementInReview();
     await this.unclaimedWithExpiredOffers();
     await this.freshOffers();
+    await this.rejectedByTechnician();
   }
 
   private async oldInstallThatLaterFails(): Promise<void> {
@@ -318,6 +327,33 @@ class Story {
     });
     this.clock.advanceMinutes(45);
     await assignTicket(this.ctx, this.people.admin, ticketId, this.tech[1].id);
+    this.clock.advanceMinutes(12);
+    await acceptJob(this.ctx, this.tech[1], ticketId);
+  }
+
+  /** The admin chose a technician, who rejected it: the job waits for the admin again. */
+  private async rejectedByTechnician(): Promise<void> {
+    // Raised last, so it is the newest ticket; the clock stays at "now" throughout.
+    this.at(0);
+    const ticketId = await this.raise({
+      plan: 'AIS',
+      vehicleNumber: 'TN09CK2207',
+      foName: 'Marina Cold Chain',
+      foPhone: '9840000024',
+      streetAddress: '14 Harbour Approach Road, Royapuram',
+      dispatch: { mode: 'LATER' },
+    });
+    await assignTicket(this.ctx, this.people.admin, ticketId, this.tech[0].id);
+    const offer = (await listMyOffers(this.ctx, this.tech[0])).items.find(
+      (item) => item.ticketId === ticketId,
+    );
+    if (!offer) throw new Error('Demo data: the rejected job needs its offer');
+    await declineOffer(
+      this.ctx,
+      this.tech[0],
+      offer.id,
+      'Already booked at Ambattur all day on these dates',
+    );
   }
 
   private async reworkInstall(): Promise<void> {

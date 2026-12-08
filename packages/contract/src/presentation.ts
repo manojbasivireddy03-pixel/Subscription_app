@@ -29,8 +29,10 @@ export function ticketStatusLabel(t: { type: TicketType; plan: Plan; status: Tic
   const base = TYPE_LABEL[t.type];
   const suffix = PLAN_SUFFIX[t.plan] ? ` (${PLAN_SUFFIX[t.plan]})` : '';
   switch (t.status) {
+    case 'PENDING_DISPATCH':
+      return { label: `${base} · Needs a technician`, tone: 'warning' };
     case 'OPEN':
-      return { label: `${base} · Unclaimed`, tone: 'warning' };
+      return { label: `${base} · Waiting for acceptance`, tone: 'warning' };
     case 'ASSIGNED':
       return { label: base, tone: 'neutral' };
     case 'IN_PROGRESS':

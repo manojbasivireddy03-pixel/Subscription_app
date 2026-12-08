@@ -190,12 +190,14 @@ describe('tickets, counters and roster', () => {
     it('summarises tickets, technicians and stock for the console home page', async () => {
       await closedInstall(w.techA);
       await raise(t, w);
+      await raise(t, w, { dispatch: { mode: 'LATER' } });
       await raiseAndAccept(t, w, w.techB);
       await addDevice(t, { type: 'AIS' });
       await addDevice(t, { type: 'RELAY' });
       await addDevice(t, { type: 'AIS', holder: w.techB });
 
       expect(await t.ok(routes.dashboard.summary, w.admin.token)).toEqual({
+        awaitingDispatch: 1,
         unclaimed: 1,
         assigned: 1,
         inProgress: 0,

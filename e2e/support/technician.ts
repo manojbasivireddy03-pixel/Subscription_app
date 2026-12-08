@@ -20,7 +20,7 @@ export type StepKey =
 
 export type WorkflowKey = 'GPS' | 'FUEL_SENSOR' | 'DASHCAM' | 'SERVICE';
 
-/** Switches of the simulator sheet, by the suffix of their test id (`sim-<name>`). */
+/** Simulated device switches, as the e2e specs name them. */
 export type SimulatorSwitch =
   | 'online'
   | 'sim-verified'
@@ -30,6 +30,18 @@ export type SimulatorSwitch =
   | 'camera-road'
   | 'camera-cabin'
   | 'sd-card';
+
+/** The simulator PATCH field each switch sets. */
+const SIMULATOR_FIELD: Record<SimulatorSwitch, string> = {
+  online: 'online',
+  'sim-verified': 'simVerified',
+  power: 'powerConnected',
+  ignition: 'ignition',
+  'gps-fix': 'hasGpsFix',
+  'camera-road': 'cameraRoadOk',
+  'camera-cabin': 'cameraCabinOk',
+  'sd-card': 'sdCardOk',
+};
 
 export interface SimulatorChange {
   switches?: Partial<Record<SimulatorSwitch, boolean>>;
@@ -43,10 +55,6 @@ const isPhotoUpload = (response: Response): boolean =>
   response.request().method() === 'POST' &&
   /^\/api\/v1\/tickets\/\d+\/photos$/.test(new URL(response.url()).pathname);
 
-const isSimulatorPatch = (response: Response): boolean =>
-  response.request().method() === 'PATCH' &&
-  new URL(response.url()).pathname.startsWith('/api/v1/simulator/devices/') &&
-  response.ok();
 
 /** The technician PWA, driven the way a technician holds it: one phone, one page. */
 export class TechnicianApp {
@@ -141,7 +149,7 @@ export class TechnicianApp {
     for (let guard = 0; guard < 10; guard += 1) {
       const shown = await anySheet.locator('[data-ticket-id]').getAttribute('data-ticket-id');
       if (shown === String(ticketId)) return;
-      await page.getByTestId('offer-decline').click();
+      await this.rejectShownOffer();
       await expect(anySheet.locator(`[data-ticket-id="${shown}"]`)).toHaveCount(0);
       await expect(anySheet).toBeVisible();
     }
@@ -154,9 +162,17 @@ export class TechnicianApp {
     await this.expectTicketOpen(ticketId);
   }
 
+  /** Reject the offer on screen, giving the first ready-made reason. */
+  async rejectShownOffer(): Promise<void> {
+    const { page } = this;
+    await page.getByTestId('offer-decline').click();
+    await page.getByTestId('reject-reason-0').click();
+    await page.getByTestId('offer-reject-confirm').click();
+  }
+
   async declineOffer(ticketId: number): Promise<void> {
     await expect(this.offerSheet(ticketId)).toBeVisible();
-    await this.page.getByTestId('offer-decline').click();
+    await this.rejectShownOffer();
     await expect(this.offerSheet(ticketId)).toBeHidden();
   }
 
@@ -291,33 +307,49 @@ export class TechnicianApp {
   /* ------------------------------- simulator ------------------------------ */
 
   /**
-   * Flip the simulated device through the Simulator chip on a step screen, then close the
-   * sheet. Every change waits for the simulator to confirm it.
+   * Stand in for the vehicle: flip the simulated tracker of the ticket on screen through the
+   * simulator API, signed in as this technician. The app has no simulator controls of its
+   * own; the step screen picks the change up on its next live refresh.
    */
   async simulate(change: SimulatorChange): Promise<void> {
     const { page } = this;
-    await page.getByTestId('simulator-chip').click();
-    await expect(page.getByTestId('simulator-controls')).toBeVisible();
+    const match = /\/tickets\/(\d+)\//.exec(new URL(page.url()).pathname);
+    if (!match) throw new Error(`simulate() needs a step screen, not ${page.url()}`);
+    const ticketId = Number(match[1]);
 
+    const patch: Record<string, unknown> = {};
     for (const [name, want] of Object.entries(change.switches ?? {})) {
-      const toggle = page.getByTestId(`sim-${name}`);
-      if ((await toggle.getAttribute('aria-checked')) !== String(want)) {
-        const patched = page.waitForResponse(isSimulatorPatch);
-        await toggle.click();
-        await patched;
-      }
-      await expect(toggle).toHaveAttribute('aria-checked', String(want));
+      patch[SIMULATOR_FIELD[name as SimulatorSwitch]] = want;
     }
+    if (change.fuelRaw !== undefined) patch.fuelRaw = change.fuelRaw;
 
-    if (change.fuelRaw !== undefined) {
-      const patched = page.waitForResponse(isSimulatorPatch);
-      await page.getByTestId('sim-fuel-raw').fill(String(change.fuelRaw));
-      await page.getByTestId('sim-fuel-raw-set').click();
-      await patched;
-      await expect(page.getByTestId('sim-fuel-raw')).toHaveValue(String(change.fuelRaw));
-    }
-
-    await page.getByTestId('simulator-sheet-close').click();
-    await expect(page.getByTestId('simulator-sheet')).toBeHidden();
+    const result = await page.evaluate(
+      async ({ ticketId, patch }) => {
+        const stored = JSON.parse(localStorage.getItem('fsm.technician.session') ?? 'null') as {
+          state?: { token?: string | null };
+        } | null;
+        const headers = {
+          Authorization: `Bearer ${stored?.state?.token ?? ''}`,
+          'Content-Type': 'application/json',
+        };
+        const ticketRes = await fetch(`/api/v1/tickets/${ticketId}`, { headers });
+        if (!ticketRes.ok) return { ok: false, detail: `ticket ${ticketRes.status}` };
+        const ticket = (await ticketRes.json()) as {
+          devices: { type: string; identifier: string }[];
+          existingDeviceIdentifier: string | null;
+        };
+        const bound = ticket.devices.find((d) => d.type !== 'FUEL_SENSOR' && d.type !== 'RELAY');
+        const identifier = bound?.identifier ?? ticket.existingDeviceIdentifier;
+        if (!identifier) return { ok: false, detail: 'ticket has no tracker yet' };
+        const res = await fetch(`/api/v1/simulator/devices/${identifier}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify(patch),
+        });
+        return { ok: res.ok, detail: `simulator ${res.status} ${await res.text()}` };
+      },
+      { ticketId, patch },
+    );
+    expect(result.ok, result.detail).toBe(true);
   }
 }

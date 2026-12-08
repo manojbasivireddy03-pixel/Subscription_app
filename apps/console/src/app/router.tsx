@@ -43,6 +43,13 @@ export const router = createBrowserRouter(
           lazy: page(() => import('@/features/dashboard/pages/DashboardPage'), 'DashboardPage'),
         },
         {
+          path: 'notifications',
+          lazy: page(
+            () => import('@/features/notifications/pages/NotificationsPage'),
+            'NotificationsPage',
+          ),
+        },
+        {
           path: 'tickets',
           lazy: page(() => import('@/features/tickets/pages/TicketsPage'), 'TicketsPage'),
           children: [

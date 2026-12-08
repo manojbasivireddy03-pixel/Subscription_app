@@ -9,6 +9,7 @@ export const paths = {
   tickets: '/tickets',
   inventory: '/inventory',
   account: '/account',
+  notifications: '/notifications',
   ticket: (id: number) => `/tickets/${id}`,
   step: (id: number, workflow: WorkflowKey, step: StepKey) => `/tickets/${id}/${workflow}/${step}`,
   /** Shown between two workflows of the same ticket. */

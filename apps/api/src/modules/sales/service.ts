@@ -1,4 +1,5 @@
 import {
+  formatDateRange,
   type CreateSaleBody,
   type Customer,
   type CustomerList,
@@ -45,6 +46,7 @@ import {
   subscriptions,
   users,
 } from '../../db/schema';
+import { notifyAdmins } from '../notifications/service';
 import { requirePlan } from '../plans/service';
 import { addDays, termEnd } from '../subscriptions/dates';
 import { subscriptionsOfSale } from '../subscriptions/service';
@@ -319,6 +321,8 @@ async function sellDevicePlan(
         streetAddress: site.streetAddress,
         relayInstallation: relayPossible && vehicle.relayInstallation,
         serviceChargeApplicable: false,
+        // An admin chooses the technician; nobody is offered the job until then.
+        dispatch: { mode: 'LATER' },
       },
       `Installation ticket raised for ${vehicle.vehicleNumber} from sale ${saleId} (${plan.name})`,
     );
@@ -436,6 +440,14 @@ export async function createSale(ctx: Ctx, actor: Actor, body: NewSale): Promise
         customer,
         sale.id,
       );
+      const vehicles = body.vehicles.length;
+      const site = body.site ?? customer;
+      await notifyAdmins(tx, {
+        kind: 'SALE_CREATED',
+        title: `New sale ${sale.id}: ${vehicles} ${vehicles === 1 ? 'vehicle' : 'vehicles'} to install`,
+        body: `${actor.name} sold ${plan.name} to ${customer.companyName || customer.name} in ${site.city}, ${formatDateRange(body.appointmentFrom, body.appointmentTo)}. Choose a technician.`,
+        saleId: sale.id,
+      });
     } else {
       await sellSoftwarePlan(tx, plan, customer, sale.id, price, startsOn ?? businessDate(now));
     }

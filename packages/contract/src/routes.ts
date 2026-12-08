@@ -9,6 +9,12 @@ import {
   AppConfig,
   AssignBody,
   AvailabilityBody,
+  BulkAssignBody,
+  BulkAssignResult,
+  DeclineOfferBody,
+  NotificationList,
+  NotificationListQuery,
+  Notification,
   CancelBody,
   ChangePasswordBody,
   ClaimDeviceBody,
@@ -136,7 +142,12 @@ function permissionForRoute(method: HttpMethod, path: string): PermissionScopeTy
   if (path.startsWith('/offers/')) return 'field.jobs';
   if (path.startsWith('/tickets')) {
     if (path.endsWith('/review')) return 'tickets.review';
-    if (path.endsWith('/rebroadcast') || path.endsWith('/assign') || path.endsWith('/cancel')) {
+    if (
+      path.endsWith('/rebroadcast') ||
+      path.endsWith('/assign') ||
+      path.endsWith('/cancel') ||
+      path === '/tickets/bulk-assign'
+    ) {
       return 'tickets.dispatch';
     }
     if (path.endsWith('/workflows/') || path.includes('/workflows/')) return 'field.jobs';
@@ -171,7 +182,10 @@ function permissionForRoute(method: HttpMethod, path: string): PermissionScopeTy
 
 const TECH = ['TECHNICIAN'] as const;
 const STAFF = ['SALES', 'ADMIN'] as const;
-const DISPATCH = ['SALES', 'ADMIN'] as const;
+/** Raising tickets and choosing who does them is the admin's job alone. */
+const DISPATCH = ['ADMIN'] as const;
+/** Recording sales and their payments. */
+const SALES_DESK = ['SALES', 'ADMIN'] as const;
 const REVIEW = ['ADMIN'] as const;
 const ADMIN = ['ADMIN'] as const;
 
@@ -336,9 +350,10 @@ export const routes = {
     decline: route({
       method: 'POST',
       path: '/offers/:id/decline',
-      summary: 'Decline a job offer',
+      summary: 'Reject a job offer, saying why. A job offered to you alone goes back to the admin',
       auth: TECH,
       params: StringIdParam,
+      body: DeclineOfferBody,
       response: Ok,
     }),
   },
@@ -355,7 +370,8 @@ export const routes = {
     create: route({
       method: 'POST',
       path: '/tickets',
-      summary: 'Raise a ticket and broadcast it to technicians in the city',
+      summary:
+        'Raise a ticket, then offer it to one technician, to the whole city, or keep it for later',
       auth: DISPATCH,
       body: CreateTicketBody,
       response: TicketDetail,
@@ -379,7 +395,7 @@ export const routes = {
     rebroadcast: route({
       method: 'POST',
       path: '/tickets/:id/rebroadcast',
-      summary: 'Offer an unclaimed ticket again',
+      summary: 'Offer a ticket that nobody holds to every online technician in its city',
       auth: DISPATCH,
       params: IdParam,
       response: z.object({ offersCreated: z.number().int() }),
@@ -387,11 +403,20 @@ export const routes = {
     assign: route({
       method: 'POST',
       path: '/tickets/:id/assign',
-      summary: 'Assign an unclaimed ticket to a technician directly',
+      summary:
+        'Offer a ticket to one technician, who must accept it. Withdraws it from anyone else, including a technician who accepted but has not started',
       auth: DISPATCH,
       params: IdParam,
       body: AssignBody,
       response: TicketDetail,
+    }),
+    bulkAssign: route({
+      method: 'POST',
+      path: '/tickets/bulk-assign',
+      summary: 'Offer several tickets (e.g. every vehicle of a sale) to one technician',
+      auth: DISPATCH,
+      body: BulkAssignBody,
+      response: BulkAssignResult,
     }),
     cancel: route({
       method: 'POST',
@@ -686,7 +711,7 @@ export const routes = {
       method: 'GET',
       path: '/sales',
       summary: 'Sales, newest first',
-      auth: DISPATCH,
+      auth: SALES_DESK,
       query: SaleListQuery,
       response: SaleList,
     }),
@@ -694,7 +719,7 @@ export const routes = {
       method: 'GET',
       path: '/sales/:id',
       summary: 'One sale with its customer and subscriptions',
-      auth: DISPATCH,
+      auth: SALES_DESK,
       params: IdParam,
       response: Sale,
     }),
@@ -703,7 +728,7 @@ export const routes = {
       path: '/sales',
       summary:
         'Record a sale: the customer, a plan and the vehicles. Raises one installation ticket and one subscription per vehicle',
-      auth: DISPATCH,
+      auth: SALES_DESK,
       body: CreateSaleBody,
       response: Sale,
     }),
@@ -711,7 +736,7 @@ export const routes = {
       method: 'PATCH',
       path: '/sales/:id/payment',
       summary: 'Record the payment of a sale, e.g. mark it paid',
-      auth: DISPATCH,
+      auth: SALES_DESK,
       params: IdParam,
       body: UpdatePaymentBody,
       response: Sale,
@@ -788,6 +813,32 @@ export const routes = {
       params: StringIdParam,
       body: CancelSubscriptionBody,
       response: Subscription,
+    }),
+  },
+
+  notifications: {
+    list: route({
+      method: 'GET',
+      path: '/notifications',
+      summary: 'My in-app alerts, newest first, with the unread count',
+      auth: 'any',
+      query: NotificationListQuery,
+      response: NotificationList,
+    }),
+    markRead: route({
+      method: 'POST',
+      path: '/notifications/:id/read',
+      summary: 'Mark one of my alerts as read',
+      auth: 'any',
+      params: StringIdParam,
+      response: Notification,
+    }),
+    markAllRead: route({
+      method: 'POST',
+      path: '/notifications/read-all',
+      summary: 'Mark all my alerts as read',
+      auth: 'any',
+      response: Ok,
     }),
   },
 

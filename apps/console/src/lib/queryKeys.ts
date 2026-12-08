@@ -23,6 +23,7 @@ export interface DeviceListFilters {
 export const queryKeys = {
   config: ['config'] as const,
   me: ['me'] as const,
+  notifications: ['notifications'] as const,
   dashboard: {
     all: ['dashboard'] as const,
     summary: ['dashboard', 'summary'] as const,

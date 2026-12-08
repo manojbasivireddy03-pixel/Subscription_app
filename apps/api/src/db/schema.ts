@@ -2,7 +2,9 @@ import {
   CustomerUserRole,
   DeviceStatus,
   DeviceType,
+  DispatchMode,
   ItemKind,
+  NotificationKind,
   OfferStatus,
   PaymentMode,
   PaymentStatus,
@@ -119,6 +121,8 @@ export const tickets = pgTable(
     serviceChargeApplicable: boolean('service_charge_applicable').notNull().default(false),
     issueDescription: text('issue_description'),
     existingDeviceIdentifier: text('existing_device_identifier'),
+    /** How an OPEN ticket is on offer. Null while it waits for an admin, and once taken. */
+    dispatchMode: text('dispatch_mode', { enum: DispatchMode.options }),
     assigneeId: uuid('assignee_id').references(() => users.id),
     assignedAt: timestamptz('assigned_at'),
     startedAt: timestamptz('started_at'),
@@ -313,6 +317,11 @@ export const jobOffers = pgTable(
       .notNull()
       .references(() => users.id),
     status: text('status', { enum: OfferStatus.options }).notNull(),
+    /** An admin chose this technician, rather than the whole city being offered the job. */
+    direct: boolean('direct').notNull().default(false),
+    offeredBy: uuid('offered_by').references(() => users.id),
+    /** Why the technician rejected it. */
+    declineReason: text('decline_reason'),
     createdAt: timestamptz('created_at').notNull(),
     expiresAt: timestamptz('expires_at').notNull(),
     respondedAt: timestamptz('responded_at'),
@@ -473,7 +482,30 @@ export const customerUsers = pgTable(
   (t) => [index('customer_users_customer_idx').on(t.customerId, t.active)],
 );
 
+/** In-app alerts, one row per recipient so each person reads their own. */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: NotificationKind.options }).notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    ticketId: integer('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
+    saleId: integer('sale_id').references(() => sales.id, { onDelete: 'set null' }),
+    readAt: timestamptz('read_at'),
+    createdAt: timestamptz('created_at').notNull(),
+  },
+  (t) => [
+    index('notifications_recipient_created_idx').on(t.recipientId, t.createdAt),
+    index('notifications_recipient_read_idx').on(t.recipientId, t.readAt),
+  ],
+);
+
 export type UserRow = typeof users.$inferSelect;
+export type NotificationRow = typeof notifications.$inferSelect;
 export type TicketRow = typeof tickets.$inferSelect;
 export type TicketStepRow = typeof ticketSteps.$inferSelect;
 export type DeviceRow = typeof devices.$inferSelect;

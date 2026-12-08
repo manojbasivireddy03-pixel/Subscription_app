@@ -90,12 +90,15 @@ export interface TicketDetailParts {
   devices: BoundDevice[];
   review: TicketReview | null;
   events: TicketEvent[];
+  saleId: number | null;
 }
 
 export function toTicketDetail(parts: TicketDetailParts, viewer: Actor): TicketDetail {
   const { ticket, cro } = parts;
   return {
     ...toTicketSummary(ticket, parts.assigneeName, viewer),
+    dispatchMode: ticket.dispatchMode,
+    saleId: parts.saleId,
     foName: ticket.foName,
     appointmentFrom: ticket.appointmentFrom,
     appointmentTo: ticket.appointmentTo,

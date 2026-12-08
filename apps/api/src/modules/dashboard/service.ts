@@ -33,6 +33,7 @@ export async function getDashboardSummary(ctx: Ctx): Promise<DashboardSummary> {
     .where(eq(devices.status, 'IN_STOCK'));
 
   return {
+    awaitingDispatch: ticketsIn('PENDING_DISPATCH'),
     unclaimed: ticketsIn('OPEN'),
     assigned: ticketsIn('ASSIGNED'),
     inProgress: ticketsIn('IN_PROGRESS'),

@@ -123,8 +123,8 @@ export function TicketsPage() {
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
-            aria-label="Search by truck number"
-            placeholder="Search by truck no."
+            aria-label="Search by vehicle registration number"
+            placeholder="Search by vehicle number"
             data-testid="ticket-search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}

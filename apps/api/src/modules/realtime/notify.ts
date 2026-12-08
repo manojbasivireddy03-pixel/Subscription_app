@@ -1,4 +1,4 @@
-import { type Offer, STAFF_ROLES } from '@fsm/contract';
+import { type Notification, type Offer, STAFF_ROLES } from '@fsm/contract';
 import type { Ctx } from '../../core/context';
 import type { TicketRow } from '../../db/schema';
 
@@ -8,9 +8,19 @@ import type { TicketRow } from '../../db/schema';
  *   ticket.updated     the assignee and all staff
  *   review.changed     admins
  *   inventory.changed  the technician whose stock changed
+ *   notification.created  the one person it is for
  */
 
-type OfferClosedReason = 'ACCEPTED_BY_OTHER' | 'CANCELLED' | 'EXPIRED' | 'ASSIGNED_MANUALLY';
+type OfferClosedReason =
+  'ACCEPTED_BY_OTHER' | 'CANCELLED' | 'EXPIRED' | 'ASSIGNED_MANUALLY' | 'WITHDRAWN';
+
+export function notifyNotificationCreated(
+  ctx: Ctx,
+  recipientId: string,
+  notification: Notification,
+): void {
+  ctx.bus.publish({ userIds: [recipientId] }, { type: 'notification.created', notification });
+}
 
 export function notifyOfferCreated(ctx: Ctx, technicianId: string, offer: Offer): void {
   ctx.bus.publish({ userIds: [technicianId] }, { type: 'offer.created', offer });
@@ -27,12 +37,15 @@ export function notifyOfferClosed(
   );
 }
 
+/** `alsoTell`: a technician who no longer holds the ticket but had it a moment ago. */
 export function notifyTicketUpdated(
   ctx: Ctx,
   ticket: Pick<TicketRow, 'id' | 'status' | 'assigneeId'>,
+  alsoTell?: string | null,
 ): void {
+  const userIds = [ticket.assigneeId, alsoTell].filter((id): id is string => Boolean(id));
   ctx.bus.publish(
-    { roles: STAFF_ROLES, userIds: ticket.assigneeId ? [ticket.assigneeId] : [] },
+    { roles: STAFF_ROLES, userIds },
     { type: 'ticket.updated', ticketId: ticket.id, status: ticket.status },
   );
 }

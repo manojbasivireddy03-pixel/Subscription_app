@@ -22,6 +22,7 @@ import { registerDashboardRoutes } from './modules/dashboard/routes';
 import { registerDispatchRoutes } from './modules/dispatch/routes';
 import { sweepExpiredOffers } from './modules/dispatch/service';
 import { registerInventoryRoutes } from './modules/inventory/routes';
+import { registerNotificationRoutes } from './modules/notifications/routes';
 import { registerStockRoutes } from './modules/stock/routes';
 import { registerPhotoRoutes } from './modules/photos/routes';
 import { registerPlanRoutes } from './modules/plans/routes';
@@ -199,6 +200,7 @@ function registerRoutes(app: FastifyInstance, heartbeatMs: number): void {
   registerAuthRoutes(app);
   registerTicketRoutes(app);
   registerDispatchRoutes(app);
+  registerNotificationRoutes(app);
   registerWorkflowRoutes(app);
   registerPhotoRoutes(app);
   registerReviewRoutes(app);

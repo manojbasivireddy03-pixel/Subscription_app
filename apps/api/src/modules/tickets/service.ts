@@ -31,8 +31,14 @@ import { fieldError, invalidState } from '../../core/errors';
 import { isUuid } from '../../core/ids';
 import { likePattern, pageOffset, sameCity } from '../../core/sql';
 import type { Db } from '../../db/client';
-import { type TicketRow, tickets, users } from '../../db/schema';
-import { broadcastTicket, closePendingOffers } from '../dispatch/service';
+import { subscriptions, type TicketRow, tickets, users } from '../../db/schema';
+import {
+  broadcastTicket,
+  closePendingOffers,
+  offerToTechnicianInTx,
+  requireActiveTechnician,
+} from '../dispatch/service';
+import { notify } from '../notifications/service';
 import { cancelSubscriptionOfTicket } from '../subscriptions/lifecycle';
 import { notifyReviewChanged, notifyTicketUpdated } from '../realtime/notify';
 import { restoreIfImmobilised } from '../workflow/commands';
@@ -51,7 +57,8 @@ function newTicketRow(body: NewTicket, croId: string, now: Date): typeof tickets
   return {
     type: body.type,
     plan: body.plan,
-    status: 'OPEN',
+    // Waits for an admin until the dispatch below puts it on offer.
+    status: 'PENDING_DISPATCH',
     vehicleNumber: body.vehicleNumber,
     foName: body.foName,
     foPhone: body.foPhone,
@@ -96,8 +103,9 @@ async function assertExistingDeviceIsOnVehicle(db: Db, body: NewTicket): Promise
 }
 
 /**
- * Insert a ticket, create its steps and offer it to the technicians in its city, inside a
- * transaction the caller owns. A sale uses this to raise one ticket per vehicle at once.
+ * Insert a ticket, create its steps and hand it out as `body.dispatch` says (to one
+ * technician, to the city, or to nobody yet), inside a transaction the caller owns. A sale
+ * uses this to raise one ticket per vehicle at once, all waiting for an admin.
  */
 export async function raiseTicketInTx(
   tx: Ctx,
@@ -106,6 +114,12 @@ export async function raiseTicketInTx(
   createdMessage?: string,
 ): Promise<TicketRow> {
   await assertExistingDeviceIsOnVehicle(tx.db, body);
+  const dispatch = body.dispatch;
+  // Checked before anything is written, so a wrong choice leaves no half-raised ticket.
+  const technician =
+    dispatch.mode === 'TECHNICIAN'
+      ? await requireActiveTechnician(tx.db, dispatch.technicianId)
+      : null;
   const [ticket] = await tx.db
     .insert(tickets)
     .values(newTicketRow(body, actor.id, tx.clock.now()))
@@ -120,12 +134,16 @@ export async function raiseTicketInTx(
     actor.id,
     createdMessage ?? `${ticketTypeLabel(ticket.type)} ticket raised for ${ticket.vehicleNumber}`,
   );
-  await broadcastTicket(tx, ticket, actor.id);
-  notifyTicketUpdated(tx, ticket);
-  return ticket;
+  const handedOut = technician
+    ? await offerToTechnicianInTx(tx, actor, ticket.id, technician)
+    : dispatch.mode === 'BROADCAST'
+      ? await broadcastTicket(tx, ticket, actor.id)
+      : ticket;
+  notifyTicketUpdated(tx, handedOut);
+  return handedOut;
 }
 
-/** Raise a ticket, create its steps and offer it to the technicians in its city. */
+/** Raise a ticket, create its steps and hand it out as the admin chose. */
 export async function createTicket(ctx: Ctx, actor: Actor, body: NewTicket): Promise<TicketDetail> {
   return inTransaction(ctx, async (tx) => {
     const ticket = await raiseTicketInTx(tx, actor, body);
@@ -152,7 +170,7 @@ function searchFilter(q: string): SQL | undefined {
   return or(...matches);
 }
 
-function listFilter(query: ListQuery): SQL | undefined {
+function listFilter(db: Db, query: ListQuery): SQL | undefined {
   if (query.assigneeId && !isUuid(query.assigneeId)) {
     throw fieldError('assigneeId', 'Not a valid technician id');
   }
@@ -163,6 +181,15 @@ function listFilter(query: ListQuery): SQL | undefined {
     query.plan ? eq(tickets.plan, query.plan) : undefined,
     query.city ? sameCity(tickets.city, query.city) : undefined,
     query.assigneeId ? eq(tickets.assigneeId, query.assigneeId) : undefined,
+    query.saleId !== undefined
+      ? inArray(
+          tickets.id,
+          db
+            .select({ id: sql<number>`${subscriptions.ticketId}` })
+            .from(subscriptions)
+            .where(eq(subscriptions.saleId, query.saleId)),
+        )
+      : undefined,
   );
 }
 
@@ -171,7 +198,7 @@ function listFilter(query: ListQuery): SQL | undefined {
  * (`status=IN_REVIEW`), which is sorted by when the technician submitted.
  */
 export async function listTickets(ctx: Ctx, actor: Actor, query: ListQuery): Promise<TicketList> {
-  const where = listFilter(query);
+  const where = listFilter(ctx.db, query);
   const sortColumn = query.status === 'IN_REVIEW' ? tickets.submittedAt : tickets.createdAt;
   const direction = query.sort === 'asc' ? asc : desc;
 
@@ -225,7 +252,13 @@ async function markCancelled(
   const now = tx.clock.now();
   const [ticket] = await tx.db
     .update(tickets)
-    .set({ status: 'CANCELLED', cancelReason: reason, closedAt: now, updatedAt: now })
+    .set({
+      status: 'CANCELLED',
+      dispatchMode: null,
+      cancelReason: reason,
+      closedAt: now,
+      updatedAt: now,
+    })
     .where(and(eq(tickets.id, ticketId), notInArray(tickets.status, ['CLOSED', 'CANCELLED'])))
     .returning();
   if (!ticket) {
@@ -239,6 +272,12 @@ async function markCancelled(
   await closePendingOffers(tx, ticketId, 'CANCELLED');
   await cancelSubscriptionOfTicket(tx, ticketId);
   await recordEvent(tx, ticketId, 'CANCELLED', actor.id, `Cancelled: ${reason}`);
+  await notify(tx, [ticket.assigneeId], {
+    kind: 'JOB_CANCELLED',
+    title: `${ticket.vehicleNumber} was cancelled`,
+    body: `Reason: ${reason}. You do not need to visit this vehicle.`,
+    ticketId,
+  });
   notifyTicketUpdated(tx, ticket);
   if (before.status === 'IN_REVIEW') notifyReviewChanged(tx);
   return ticket;

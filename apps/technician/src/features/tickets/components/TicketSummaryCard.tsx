@@ -29,7 +29,7 @@ export function TicketSummaryCard({ ticket }: { ticket: TicketDetail }) {
       {/* The number never wraps; a long status drops to its own line instead. */}
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="shrink-0">
-          <p className="text-label text-muted">FO phone number</p>
+          <p className="text-label text-muted">Fleet owner phone number</p>
           <p
             className="id-text text-xl font-bold whitespace-nowrap text-ink"
             data-testid="ticket-fo-phone"
@@ -41,7 +41,7 @@ export function TicketSummaryCard({ ticket }: { ticket: TicketDetail }) {
       </div>
 
       {(ticket.foPhone || (cro && croKind !== 'text')) && (
-        <div className="flex gap-2.5">
+        <div className="flex flex-col gap-2.5">
           {ticket.foPhone && (
             <CallLink
               phone={ticket.foPhone}
@@ -49,7 +49,7 @@ export function TicketSummaryCard({ ticket }: { ticket: TicketDetail }) {
               testId="call-fo"
               className="flex-1"
             >
-              Call FO
+              Call fleet owner
             </CallLink>
           )}
           {cro && croKind === 'phone' && (
@@ -59,7 +59,7 @@ export function TicketSummaryCard({ ticket }: { ticket: TicketDetail }) {
               testId="call-cro"
               className="flex-1"
             >
-              Call CRO
+              Call customer relationship officer
             </CallLink>
           )}
           {cro && croKind === 'email' && (
@@ -69,34 +69,34 @@ export function TicketSummaryCard({ ticket }: { ticket: TicketDetail }) {
               className="flex-1"
               icon={<Mail size={18} strokeWidth={2} aria-hidden="true" />}
             >
-              Email CRO
+              Email customer relationship officer
             </ButtonLink>
           )}
         </div>
       )}
 
       <dl className="flex flex-col gap-3 border-t border-line pt-4">
-        <LabelValue label="FO name">{ticket.foName}</LabelValue>
-        <LabelValue label="Appointment date">
+        <LabelValue label="Fleet owner name">{ticket.foName}</LabelValue>
+        <LabelValue label="Appointment dates">
           <span className="id-text">
             {formatDateRange(ticket.appointmentFrom, ticket.appointmentTo)}
           </span>
         </LabelValue>
-        <LabelValue label="Due date">
+        <LabelValue label="Job completion due date">
           <span className="id-text">{formatDate(ticket.dueDate)}</span>
         </LabelValue>
-        <LabelValue label="City, State">
+        <LabelValue label="City and state">
           {ticket.city}, {ticket.state}
         </LabelValue>
         <LabelValue label="Street address" stacked>
           {ticket.streetAddress || 'Not provided'}
         </LabelValue>
-        <LabelValue label="Vehicle number">
+        <LabelValue label="Vehicle registration number">
           <span className="id-text" data-testid="ticket-vehicle">
             {ticket.vehicleNumber}
           </span>
         </LabelValue>
-        <LabelValue label="CRO contact">
+        <LabelValue label="Customer relationship officer">
           {ticket.croName || cro ? (
             <>
               {ticket.croName && <span className="block">{ticket.croName}</span>}
@@ -124,12 +124,12 @@ export function TicketSummaryCard({ ticket }: { ticket: TicketDetail }) {
           )}
         </LabelValue>
         {ticket.existingDeviceIdentifier && (
-          <LabelValue label="Device on vehicle">
+          <LabelValue label="Device already on the vehicle">
             <span className="id-text">{groupDigits(ticket.existingDeviceIdentifier)}</span>
           </LabelValue>
         )}
         {ticket.issueDescription && (
-          <LabelValue label="Reported issue" stacked>
+          <LabelValue label="Issue reported by the customer" stacked>
             {ticket.issueDescription}
           </LabelValue>
         )}

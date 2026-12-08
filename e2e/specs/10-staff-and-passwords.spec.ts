@@ -33,8 +33,8 @@ test('an admin adds a sales user, who signs in and changes their password', asyn
   await test.step('the admin sees the accounts that exist', async () => {
     await admin.nav('staff').click();
     const page = admin.page;
-    await expect(page.getByTestId('staff-page')).toContainText(
-      '3 people can sign in to the console.',
+    await expect(page.getByTestId('page-description')).toContainText(
+      '2 people can sign in to the console.',
     );
     await expect(page.locator('[data-testid^="staff-row-"][data-role="TECHNICIAN"]')).toHaveCount(
       4,
@@ -47,11 +47,11 @@ test('an admin adds a sales user, who signs in and changes their password', asyn
     await expect(admin.staffRow(NEW_HIRE.email)).toHaveCount(0);
 
     await page.getByTestId('permission-role').selectOption('SALES');
-    await expect(page.getByTestId('permission-tickets.create')).toBeChecked();
-    await page.getByTestId('permission-tickets.create').uncheck();
+    await expect(page.getByTestId('permission-sales.manage')).toBeChecked();
+    await page.getByTestId('permission-sales.manage').uncheck();
     await page.getByTestId('save-role-permissions').click();
     await expect(admin.toast('success').last()).toHaveText('Sales permissions saved.');
-    await page.getByTestId('permission-tickets.create').check();
+    await page.getByTestId('permission-sales.manage').check();
     await page.getByTestId('save-role-permissions').click();
     await expect(admin.toast('success').last()).toHaveText('Sales permissions saved.');
   });
@@ -93,8 +93,8 @@ test('an admin adds a sales user, who signs in and changes their password', asyn
     await expect(row).toHaveAttribute('data-role', 'SALES');
     await expect(row).toContainText(NEW_HIRE.name);
     await expect(row).toContainText('Sales');
-    await expect(admin.page.getByTestId('staff-page')).toContainText(
-      '4 people can sign in to the console.',
+    await expect(admin.page.getByTestId('page-description')).toContainText(
+      '3 people can sign in to the console.',
     );
   });
 

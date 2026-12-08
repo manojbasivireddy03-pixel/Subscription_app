@@ -62,7 +62,8 @@ function mayReceive(
   role: Session['user']['role'],
   permissions: PermissionScope[],
 ): boolean {
-  if (event.type === 'ping') return true;
+  // Pings, and notifications, which are only ever addressed to the person they are for.
+  if (event.type === 'ping' || event.type === 'notification.created') return true;
   const required =
     event.type === 'offer.created' || event.type === 'offer.closed'
       ? 'field.jobs'

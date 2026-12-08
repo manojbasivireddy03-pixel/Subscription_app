@@ -3,7 +3,7 @@ import { expect, test } from '../support/fixtures';
 
 /**
  * The whole loop the product exists for, through both real UIs and three actors at once:
- * sales raises a job, two technicians are offered it live, one wins, installs a tracker
+ * the admin raises a job, two technicians are offered it live, one wins, installs a tracker
  * with a relay step by step against the simulated device, and the IoT team activates it.
  */
 test('tracker and relay installation, from raised to closed', async ({
@@ -20,25 +20,29 @@ test('tracker and relay installation, from raised to closed', async ({
 
   const arun = await openPhone('arun');
   const karthik = await openPhone('karthik');
-  const sales = await openConsole('sales');
+  const sales = await openConsole('admin');
 
-  const ticketId = await test.step('sales raises a Chennai ticket', async () => {
-    const id = await sales.raiseTicket({
-      plan: 'AIS',
-      ...job,
-      city: 'Chennai',
-      state: 'Tamil Nadu',
-      relay: true,
+  const ticketId =
+    await test.step('the admin raises a Chennai ticket for the whole city', async () => {
+      const id = await sales.raiseTicket({
+        plan: 'AIS',
+        ...job,
+        city: 'Chennai',
+        state: 'Tamil Nadu',
+        relay: true,
+        dispatch: 'BROADCAST',
+      });
+      await expect(sales.page.getByTestId('raise-result')).toContainText(
+        'Offered to 2 technicians',
+      );
+      await expect(sales.drawerHeader).toHaveAttribute('data-status', 'OPEN');
+      await expect(sales.offerRow(TECHNICIANS.arun.name)).toHaveAttribute('data-status', 'PENDING');
+      await expect(sales.offerRow(TECHNICIANS.karthik.name)).toHaveAttribute(
+        'data-status',
+        'PENDING',
+      );
+      return id;
     });
-    await expect(sales.page.getByTestId('raise-result')).toContainText('Offered to 2 technicians');
-    await expect(sales.drawerHeader).toHaveAttribute('data-status', 'OPEN');
-    await expect(sales.offerRow(TECHNICIANS.arun.name)).toHaveAttribute('data-status', 'PENDING');
-    await expect(sales.offerRow(TECHNICIANS.karthik.name)).toHaveAttribute(
-      'data-status',
-      'PENDING',
-    );
-    return id;
-  });
 
   await test.step('both technicians get the offer sheet live, without client details', async () => {
     for (const phone of [arun, karthik]) {

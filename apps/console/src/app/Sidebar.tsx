@@ -6,24 +6,19 @@ import {
   CalendarClock,
   ClipboardCheck,
   Gem,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   type LucideIcon,
   Receipt,
   ShieldCheck,
-  SlidersHorizontal,
   Ticket,
   UserCog,
   Users,
 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { ChangePasswordDialog } from '@/features/auth/components/ChangePasswordDialog';
-import { useSimulatorAvailable } from '@/features/config/queries';
 import { useDashboardSummary } from '@/features/dashboard/queries';
 import { routes } from '@/lib/api';
-import { ROLE_LABEL } from '@/lib/labels';
 import { useCan } from '@/lib/permissions';
 import { useSession } from '@/lib/session';
 import { RealtimeIndicator } from './RealtimeIndicator';
@@ -64,18 +59,10 @@ function NavBadge({
   );
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return (
-    (parts[0]?.[0] ?? '') + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '')
-  ).toUpperCase();
-}
-
 export function Sidebar() {
-  const user = useSession((state) => state.user);
   const signOut = useSession((state) => state.signOut);
-  const simulator = useSimulatorAvailable();
   const summary = useDashboardSummary();
+  const canDispatch = useCan(routes.tickets.assign);
   const canReview = useCan(routes.tickets.review);
   const canManageStaff = useCan(routes.staff.list);
   const canSell = useCan(routes.sales.list);
@@ -84,7 +71,6 @@ export function Sidebar() {
   const canManageCustomerUsers = useCan(routes.customerUsers.list);
   const canViewTechnicians = useCan(routes.technicians.list);
   const canManageInventory = useCan(routes.stock.models);
-  const [changingPassword, setChangingPassword] = useState(false);
 
   const items: NavItem[] = [
     { name: 'dashboard', to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -93,7 +79,15 @@ export function Sidebar() {
       to: '/tickets',
       label: 'Tickets',
       icon: Ticket,
-      badge: (
+      // Admins see what is waiting for them; everyone else what is waiting for a technician.
+      badge: canDispatch ? (
+        <NavBadge
+          count={summary.data?.awaitingDispatch}
+          label="to assign"
+          showLabel
+          testId="nav-dispatch-count"
+        />
+      ) : (
         <NavBadge
           count={summary.data?.unclaimed}
           label="unclaimed"
@@ -150,9 +144,6 @@ export function Sidebar() {
       ? [{ name: 'inventory', to: '/inventory', label: 'Inventory', icon: Boxes }]
       : []),
     ...(canManageStaff ? [{ name: 'staff', to: '/staff', label: 'Staff', icon: ShieldCheck }] : []),
-    ...(simulator.available
-      ? [{ name: 'simulator', to: '/simulator', label: 'Simulator', icon: SlidersHorizontal }]
-      : []),
   ];
 
   return (
@@ -190,53 +181,20 @@ export function Sidebar() {
         </ul>
       </nav>
 
-      <div className="px-5 pb-3">
-        <RealtimeIndicator />
-      </div>
-
-      {user ? (
-        <div className="border-t border-chrome-line bg-chrome-raised/60 px-4 pt-4 pb-3">
-          <div className="flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-[13px] font-bold text-chrome"
-            >
-              {initials(user.name)}
-            </span>
-            <div className="min-w-0 flex-1" data-testid="current-user">
-              <p className="truncate text-sm font-semibold" data-testid="current-user-name">
-                {user.name}
-              </p>
-              <p className="truncate text-[13px] text-white/65" data-testid="current-user-role">
-                {ROLE_LABEL[user.role]}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={signOut}
-              aria-label="Sign out"
-              title="Sign out"
-              data-testid="sign-out"
-              className="flex size-9 shrink-0 items-center justify-center rounded-control text-white/72 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-white"
-            >
-              <LogOut size={20} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => setChangingPassword(true)}
-            aria-haspopup="dialog"
-            data-testid="change-password"
-            className="mt-2 flex h-9 w-full items-center gap-2 rounded-control px-2 text-[13px] font-semibold text-white/72 transition-colors hover:bg-white/8 hover:text-white focus-visible:outline-white"
-          >
-            <KeyRound size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-            Change password
-          </button>
+      <div className="space-y-1 border-t border-chrome-line px-3 pt-3 pb-4">
+        <div className="px-2 pb-2">
+          <RealtimeIndicator />
         </div>
-      ) : null}
-      {changingPassword ? (
-        <ChangePasswordDialog onClose={() => setChangingPassword(false)} />
-      ) : null}
+        <button
+          type="button"
+          onClick={signOut}
+          data-testid="sign-out"
+          className="flex h-11 w-full items-center gap-3 rounded-control bg-brand-500 px-3 text-sm font-semibold text-white transition-colors hover:bg-brand-400 focus-visible:outline-white [&_svg]:text-white"
+        >
+          <LogOut size={22} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+          Sign out
+        </button>
+      </div>
     </aside>
   );
 }

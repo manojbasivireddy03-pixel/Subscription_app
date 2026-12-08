@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   DeviceStatus,
   DeviceType,
+  DispatchMode,
+  NotificationKind,
   OfferStatus,
   PhotoSlot,
   Plan,
@@ -228,6 +230,10 @@ export const BoundDevice = z.object({
 export type BoundDevice = z.infer<typeof BoundDevice>;
 
 export const TicketDetail = TicketSummary.extend({
+  /** How an OPEN ticket is on offer; null while it is waiting for an admin or once taken. */
+  dispatchMode: DispatchMode.nullable(),
+  /** The sale that raised this ticket, if a sale did. */
+  saleId: z.number().int().nullable(),
   foName: z.string(),
   appointmentFrom: DateOnly,
   appointmentTo: DateOnly,
@@ -249,6 +255,20 @@ export const TicketDetail = TicketSummary.extend({
 });
 export type TicketDetail = z.infer<typeof TicketDetail>;
 
+/**
+ * How a ticket is handed out.
+ *
+ * TECHNICIAN  offer it to one technician, who accepts or rejects it
+ * BROADCAST   offer it to every online technician in its city; the first to accept gets it
+ * LATER       keep it waiting for an admin (PENDING_DISPATCH)
+ */
+export const TicketDispatch = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('TECHNICIAN'), technicianId: z.string() }),
+  z.object({ mode: z.literal('BROADCAST') }),
+  z.object({ mode: z.literal('LATER') }),
+]);
+export type TicketDispatch = z.infer<typeof TicketDispatch>;
+
 export const CreateTicketBody = z
   .object({
     type: TicketType,
@@ -266,6 +286,8 @@ export const CreateTicketBody = z
     serviceChargeApplicable: z.boolean().default(false),
     issueDescription: z.string().trim().max(500).optional(),
     existingDeviceIdentifier: DeviceIdentifier.optional(),
+    /** What happens once the ticket is raised. Defaults to offering it to the whole city. */
+    dispatch: TicketDispatch.default({ mode: 'BROADCAST' }),
   })
   .refine((v) => v.appointmentTo >= v.appointmentFrom, {
     message: 'Appointment end cannot be before its start',
@@ -292,6 +314,8 @@ export const TicketListQuery = z.object({
   plan: Plan.optional(),
   city: z.string().trim().optional(),
   assigneeId: z.string().optional(),
+  /** Only the tickets a sale raised. */
+  saleId: z.coerce.number().int().optional(),
   sort: SortOrder.default('desc'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -304,7 +328,25 @@ export const TicketList = z.object({
 });
 export type TicketList = z.infer<typeof TicketList>;
 
+/** Offer a ticket to one technician. They still have to accept it. */
 export const AssignBody = z.object({ technicianId: z.string() });
+/** Several tickets (usually every vehicle of one sale) offered to the same technician. */
+export const BulkAssignBody = z.object({
+  ticketIds: z.array(z.number().int()).min(1).max(100),
+  technicianId: z.string(),
+});
+export type BulkAssignBody = z.input<typeof BulkAssignBody>;
+export const BulkAssignResult = z.object({
+  offered: z.array(z.number().int()),
+  /** Tickets that could not be offered (already taken, cancelled...), with why. */
+  skipped: z.array(z.object({ ticketId: z.number().int(), reason: z.string() })),
+});
+export type BulkAssignResult = z.infer<typeof BulkAssignResult>;
+/** Rejecting a job needs a reason, so the admin knows what to do next. */
+export const DeclineOfferBody = z.object({
+  reason: z.string().trim().min(3, 'Tell the admin why').max(240),
+});
+export type DeclineOfferBody = z.input<typeof DeclineOfferBody>;
 export const CancelBody = z.object({ reason: z.string().trim().min(3).max(240) });
 
 export const ReviewBody = z
@@ -342,6 +384,10 @@ export const Offer = z.object({
   appointmentFrom: DateOnly,
   appointmentTo: DateOnly,
   dueDate: DateOnly,
+  /** True when an admin chose this technician; false when the whole city was offered it. */
+  direct: z.boolean(),
+  /** Who offered it, for direct offers. */
+  offeredByName: z.string().nullable(),
   createdAt: IsoDateTime,
   expiresAt: IsoDateTime,
 });
@@ -353,6 +399,11 @@ export const OfferRecipient = z.object({
   technicianId: z.string(),
   technicianName: z.string(),
   status: OfferStatus,
+  direct: z.boolean(),
+  /** What the technician gave as their reason for rejecting it. */
+  declineReason: z.string().nullable(),
+  createdAt: IsoDateTime,
+  expiresAt: IsoDateTime,
   respondedAt: IsoDateTime.nullable(),
 });
 export type OfferRecipient = z.infer<typeof OfferRecipient>;
@@ -534,6 +585,8 @@ export type MyStats = z.infer<typeof MyStats>;
 
 /** Console home page numbers. */
 export const DashboardSummary = z.object({
+  /** Raised but waiting for an admin to choose a technician. */
+  awaitingDispatch: z.number().int(),
   unclaimed: z.number().int(),
   assigned: z.number().int(),
   inProgress: z.number().int(),
@@ -545,6 +598,39 @@ export const DashboardSummary = z.object({
   devicesInStock: z.number().int(),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummary>;
+
+/* -------------------------------------------------------------------------- */
+/* Notifications                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** One in-app alert for one person. */
+export const Notification = z.object({
+  id: z.string(),
+  kind: NotificationKind,
+  title: z.string(),
+  body: z.string(),
+  ticketId: z.number().int().nullable(),
+  saleId: z.number().int().nullable(),
+  readAt: IsoDateTime.nullable(),
+  createdAt: IsoDateTime,
+});
+export type Notification = z.infer<typeof Notification>;
+
+export const NotificationListQuery = z.object({
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type NotificationListQuery = z.input<typeof NotificationListQuery>;
+
+export const NotificationList = z.object({
+  items: z.array(Notification),
+  /** Unread notifications in total, not only those in `items`. */
+  unread: z.number().int(),
+});
+export type NotificationList = z.infer<typeof NotificationList>;
 
 /* -------------------------------------------------------------------------- */
 /* Misc                                                                       */

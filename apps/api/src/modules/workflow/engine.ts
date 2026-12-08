@@ -15,6 +15,7 @@ import type { Actor } from '../../core/auth';
 import { type Ctx, inTransaction } from '../../core/context';
 import { AppError, fieldError, invalidState, notFound } from '../../core/errors';
 import { type TicketRow, tickets, ticketSteps, type TicketStepRow } from '../../db/schema';
+import { notifyAdmins } from '../notifications/service';
 import { notifyReviewChanged, notifyTicketUpdated } from '../realtime/notify';
 import { assertEditable, lockTicket, requireEditableTicketOf } from '../tickets/access';
 import { buildTicketDetail, loadSteps } from '../tickets/detail';
@@ -206,6 +207,12 @@ export async function submitTicket(
     const message =
       ticket.status === 'REWORK' ? 'Resubmitted after rework' : 'Submitted for IoT review';
     await recordEvent(tx, ticketId, 'SUBMITTED', actor.id, message);
+    await notifyAdmins(tx, {
+      kind: 'JOB_SUBMITTED',
+      title: `${updated.vehicleNumber} is ready for review`,
+      body: `${actor.name} ${ticket.status === 'REWORK' ? 'resubmitted the job after rework' : 'finished the job and submitted it'}.`,
+      ticketId,
+    });
     notifyTicketUpdated(tx, updated);
     notifyReviewChanged(tx);
     return buildTicketDetail(tx, updated, actor);

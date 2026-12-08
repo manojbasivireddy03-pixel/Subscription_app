@@ -121,7 +121,7 @@ describe('simulator controls', () => {
       await expectBoth(t, w.techA, tracker.identifier, FORBIDDEN);
 
       const { ticket: other, imei } = await jobWithTracker();
-      await t.ok(routes.tickets.cancel, w.sales.token, {
+      await t.ok(routes.tickets.cancel, w.admin.token, {
         params: { id: other.id },
         body: { reason: 'Customer postponed' },
       });

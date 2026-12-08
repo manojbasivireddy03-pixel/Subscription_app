@@ -19,6 +19,7 @@ import {
 import { formatDay, formatInr, formatPhone } from '@/lib/format';
 import { PAYMENT_MODE_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useUrlParams } from '@/lib/useUrlParams';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { SaleDialog } from '../components/SaleDialog';
 import { useSales } from '../queries';
@@ -32,7 +33,10 @@ export function SalesPage() {
   const [search, setSearch] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | ''>('');
   const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState<number | null>(null);
+  // In the address so an alert can link straight to one sale: /sales?sale=50012.
+  const { params, update } = useUrlParams();
+  const openId = Number(params.get('sale')) || null;
+  const setOpenId = (id: number | null) => update({ sale: id === null ? undefined : String(id) });
   const q = useDebouncedValue(search.trim(), 300);
 
   const query: SaleListQuery = {

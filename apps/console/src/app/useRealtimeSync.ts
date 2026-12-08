@@ -1,10 +1,20 @@
-import type { RealtimeEvent } from '@fsm/contract';
+import type { NotificationKind, RealtimeEvent } from '@fsm/contract';
+import { toast } from '@/components/ui/Toast';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { useRealtime } from '@/lib/realtime';
 import { useSession } from '@/lib/session';
+
+/** Alerts worth interrupting the person for. The rest just light up the bell. */
+const TOAST: Partial<Record<NotificationKind, 'success' | 'info' | 'error'>> = {
+  SALE_CREATED: 'info',
+  OFFER_ACCEPTED: 'success',
+  OFFER_DECLINED: 'error',
+  OFFER_EXPIRED: 'error',
+  INSTALLATION_DONE: 'success',
+};
 
 /**
  * Events are hints: each one marks the queries it could have changed as stale and
@@ -18,6 +28,7 @@ function invalidateFor(client: QueryClient, event: RealtimeEvent) {
       invalidate(queryKeys.tickets.detail(event.ticketId)); // also its offers and device health
       invalidate(queryKeys.dashboard.all);
       invalidate(queryKeys.technicians.all); // workload counters
+      invalidate(queryKeys.sales.all); // each vehicle's ticket status on a sale
       // Approval installs the bound devices; cancelling frees them.
       if (event.status === 'CLOSED' || event.status === 'CANCELLED') {
         invalidate(queryKeys.devices.all);
@@ -31,6 +42,14 @@ function invalidateFor(client: QueryClient, event: RealtimeEvent) {
       invalidate(queryKeys.devices.all);
       invalidate(queryKeys.technicians.all);
       break;
+    case 'notification.created': {
+      const { notification } = event;
+      const tone = TOAST[notification.kind];
+      if (tone) toast[tone](notification.title);
+      invalidate(queryKeys.notifications);
+      if (notification.saleId !== null) invalidate(queryKeys.sales.all);
+      break;
+    }
     case 'offer.created':
     case 'offer.closed':
     case 'ping':

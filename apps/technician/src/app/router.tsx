@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AccountPage } from '@/features/account/pages/AccountPage';
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
 import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage';
 import { InventoryPage } from '@/features/inventory/pages/InventoryPage';
 import { TicketDetailPage } from '@/features/tickets/pages/TicketDetailPage';
@@ -58,6 +59,7 @@ export const router = createBrowserRouter([
               },
             ],
           },
+          { path: paths.notifications, element: <NotificationsPage /> },
           {
             path: '/tickets/:id',
             element: (

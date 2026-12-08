@@ -15,6 +15,11 @@ export interface NewTicket {
   serviceCharge?: boolean;
   issueDescription?: string;
   existingDeviceIdentifier?: string;
+  /**
+   * Who does the job. Defaults to offering it to every online technician in the city; a name
+   * sends it straight to that technician, who must accept it; LATER leaves it for the admin.
+   */
+  dispatch?: 'BROADCAST' | 'LATER' | { technician: string };
 }
 
 /** A console login, with the name and role label the sidebar shows once signed in. */
@@ -68,9 +73,7 @@ export class ConsoleApp {
     await this.page.goto(`/console${path}`);
   }
 
-  nav(
-    name: 'dashboard' | 'tickets' | 'reviews' | 'technicians' | 'inventory' | 'staff' | 'simulator',
-  ) {
+  nav(name: 'dashboard' | 'tickets' | 'reviews' | 'technicians' | 'inventory' | 'staff') {
     return this.page.getByTestId(`nav-${name}`);
   }
 
@@ -109,6 +112,13 @@ export class ConsoleApp {
         .getByTestId('field-existingDeviceIdentifier')
         .fill(ticket.existingDeviceIdentifier);
     }
+    const dispatch = ticket.dispatch ?? 'BROADCAST';
+    if (typeof dispatch === 'string') {
+      await page.getByTestId(`field-dispatch-${dispatch}`).check();
+    } else {
+      await page.getByTestId('field-dispatch-TECHNICIAN').check();
+      await this.pickTechnician(dispatch.technician);
+    }
     await page.getByTestId('raise-ticket-submit').click();
 
     // The form hands over to the new ticket's drawer at /console/tickets/<id>.
@@ -116,6 +126,13 @@ export class ConsoleApp {
     const match = /\/tickets\/(\d+)$/.exec(new URL(page.url()).pathname);
     if (!match) throw new Error(`No ticket id in ${page.url()} after raising the ticket`);
     return Number(match[1]);
+  }
+
+  /** Choose a technician by name in the picker on the raise form or the assign dialog. */
+  async pickTechnician(name: string): Promise<void> {
+    const picker = this.page.getByTestId('technician-picker');
+    await expect(picker).toBeVisible();
+    await picker.locator('[data-testid^="pick-technician-"]', { hasText: name }).click();
   }
 
   ticketRow(ticketId: number): Locator {
@@ -204,10 +221,11 @@ export class ConsoleApp {
     await page.getByTestId('staff-submit').click();
   }
 
-  /** Fill and send the change-password dialog, opened from the signed-in user area. */
+  /** Fill and send the change-password dialog, opened from the account menu in the top bar. */
   async changePassword(current: string, next: string, repeat: string = next): Promise<void> {
     const { page } = this;
     if ((await page.getByTestId('password-dialog').count()) === 0) {
+      await page.getByTestId('user-menu').click();
       await page.getByTestId('change-password').click();
     }
     await expect(page.getByTestId('password-dialog')).toBeVisible();

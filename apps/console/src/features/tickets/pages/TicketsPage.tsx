@@ -93,7 +93,7 @@ export function TicketsPage() {
                   <EmptyState
                     icon={Ticket}
                     title="No tickets yet"
-                    description="Raise the first ticket and it will be offered to technicians in its city."
+                    description="Tickets come from sales, or an admin raises one here."
                     action={
                       canRaise ? (
                         <ButtonLink to="/tickets/new" variant="primary">
