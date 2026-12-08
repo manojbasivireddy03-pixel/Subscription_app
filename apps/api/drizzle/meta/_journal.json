@@ -1,0 +1,90 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796385384565,
+      "tag": "0000_gorgeous_rockslide",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796394566694,
+      "tag": "0001_otp_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796394574832,
+      "tag": "0002_relay_test_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796640724368,
+      "tag": "0003_retire_iot_reviewer",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796647786563,
+      "tag": "0004_subscriptions_and_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796706066619,
+      "tag": "0005_software_and_device_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796706078130,
+      "tag": "0006_drop_plan_duration_months",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796707024166,
+      "tag": "0007_customer_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796708051428,
+      "tag": "0008_purchase_tax_and_cancel",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796710567243,
+      "tag": "0009_password_reset",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796712126213,
+      "tag": "0010_stock_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796715000000,
+      "tag": "0011_role_permissions",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+/*
+ * Design tokens for both apps (Tailwind CSS v4 theme variables).
+ * Import after `@import "tailwindcss";` in each app's stylesheet.
+ * Change the brand scale and the font here to re-skin everything.
+ *
+ * Hexigo: the orange of the logo's "H" on the logo's near-black.
+ *   brand-500  the logo orange. Accents on dark: active nav, focus rings, highlights.
+ *   brand-600  primary buttons and links on white. Deeper, so white text on it stays
+ *              readable (4.6:1); the logo orange with white text would be 2.7:1.
+ *   chrome     the near-black of the logo, for the console sidebar and app bars.
+ */
+@theme {
+  /* Brand scale: primary actions, active tabs, links */
+  --color-brand-50: #fff5eb;
+  --color-brand-100: #ffe6cc;
+  --color-brand-200: #ffcb99;
+  --color-brand-300: #ffaa5c;
+  --color-brand-400: #ff8c26;
+  --color-brand-500: #fc7800;
+  --color-brand-600: #c45500;
+  --color-brand-700: #a34600;
+  --color-brand-800: #823800;
+  --color-brand-900: #5e2900;
+
+  /* Dark chrome: sidebar, app bars, dark panels */
+  --color-chrome: #111214;
+  --color-chrome-raised: #1c1e22;
+  --color-chrome-line: #2b2e33;
+
+  /* Neutrals */
+  --color-ink: #111214; /* primary text, dark buttons */
+  --color-ink-soft: #3a3d42; /* secondary text */
+  --color-muted: #6b6f76; /* labels, captions */
+  --color-faint: #a0a4ab; /* placeholders, disabled */
+  --color-line: #e6e6e8; /* borders, dividers */
+  --color-surface: #f6f6f7; /* app background */
+  --color-sunken: #ececee; /* locked rows, wells */
+  --color-card: #ffffff;
+
+  /* Status tones: each has a solid and a soft background. Warning is amber, not orange, so
+     it never reads as the brand colour. */
+  --color-success: #17924f;
+  --color-success-soft: #e3f6ea;
+  --color-warning: #946c00;
+  --color-warning-soft: #fdf4d4;
+  --color-danger: #d12b20;
+  --color-danger-soft: #fde8e6;
+  --color-info: #2458d6;
+  --color-info-soft: #e6edfd;
+
+  --font-sans:
+    'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Roboto Mono', Menlo, monospace;
+
+  --radius-card: 0.875rem;
+  --radius-control: 0.625rem;
+
+  --shadow-card: 0 1px 2px rgb(17 18 20 / 0.06), 0 1px 3px rgb(17 18 20 / 0.08);
+  --shadow-raised: 0 8px 24px rgb(17 18 20 / 0.16);
+}

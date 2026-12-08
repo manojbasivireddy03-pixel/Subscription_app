@@ -1,0 +1,1 @@
+ALTER TABLE "ticket_steps" ADD COLUMN "progress" jsonb;
